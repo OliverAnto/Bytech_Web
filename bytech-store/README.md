@@ -95,6 +95,8 @@ Luego se pueden cambiar desde **Administración → Redes sociales**. Los enlace
 - Las fotos de producto se cargan a `bytech-assets/products/`.
 - Al seleccionar varias imágenes, el panel muestra miniaturas. El botón «Elegir portada» permite mover cualquier imagen al primer lugar. Esa primera imagen es la portada del catálogo y la ficha.
 - Máximo 8 imágenes por producto, PNG/JPG/WebP, máximo 8 MB cada una; logo hasta 5 MB.
+- En edición, cada miniatura permite **Cambiar** solo esa imagen, **Quitarla** o **Elegir portada**. También se puede **Agregar imágenes** sin borrar las existentes o **Reemplazar galería completa** cuando sea necesario.
+- Al guardar, solamente se suben los archivos nuevos/reemplazados; las imágenes no modificadas conservan sus URLs existentes en Supabase.
 
 ## Cuenta de administrador
 
@@ -123,7 +125,7 @@ El `netlify.toml` de este paquete también indica `publish = "."`.
 1. Abrí la página principal: el catálogo debe cargar y el encabezado no debe mostrar el enlace Admin.
 2. Tocá una tarjeta: debe abrir su detalle en `producto.html?slug=...`.
 3. En un producto con descuento, comprobá que el precio normal aparezca tachado y el porcentaje sea correcto.
-4. En `admin.html`, iniciá sesión, seleccioná una marca/categoría o agregá una nueva, probá generar un producto y elegí una portada distinta de la primera imagen.
+4. En `admin.html`, iniciá sesión, seleccioná una marca/categoría o agregá una nueva, probá generar un producto y elegí una portada distinta de la primera imagen. Al editar un producto, probá cambiar una sola miniatura, agregar otra imagen y usar «Reemplazar galería completa» solamente cuando quieras sustituir todas.
 5. Guardá una nueva URL social y recargá la tienda: el pie de página debe actualizarla.
 6. Subí un logo nuevo: al volver a cargar la página debe actualizarse en encabezado y pie.
 

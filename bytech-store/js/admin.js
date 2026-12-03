@@ -135,13 +135,61 @@
     previewItems = [];
   }
 
+  function releasePreviewItem(item) {
+    if (!item?.local || !item.url) return;
+    URL.revokeObjectURL(item.url);
+    previewObjectUrls = previewObjectUrls.filter(url => url !== item.url);
+  }
+
+  function makeLocalPreviewItem(file) {
+    const url = URL.createObjectURL(file);
+    previewObjectUrls.push(url);
+    return { url, name: file.name, file, local: true };
+  }
+
+  function validateImageFiles(files) {
+    for (const file of files) {
+      if (!IMAGE_TYPES.includes(file.type)) return `El archivo ${file.name} no es PNG, JPG o WebP.`;
+      if (file.size > MAX_IMAGE_SIZE) return `La imagen ${file.name} supera los 8 MB.`;
+    }
+    return "";
+  }
+
+  function replaceSingleImage(index) {
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.accept = IMAGE_TYPES.join(",");
+    picker.addEventListener("change", () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      const problem = validateImageFiles([file]);
+      if (problem) return status("formStatus", problem, "error");
+      if (index < 0 || index >= previewItems.length) return;
+      releasePreviewItem(previewItems[index]);
+      previewItems[index] = makeLocalPreviewItem(file);
+      if (index === 0) form.image.value = previewItems[0].url;
+      renderImagePreview();
+      status("formStatus", `Se reemplazará únicamente la imagen ${index + 1}. Las demás se conservarán al guardar.`, "success");
+    }, { once: true });
+    picker.click();
+  }
+
+  function removePreviewImage(index) {
+    const [removed] = previewItems.splice(index, 1);
+    releasePreviewItem(removed);
+    if (!previewItems.length) form.image.value = "";
+    else form.image.value = previewItems[0].url;
+    renderImagePreview();
+    status("formStatus", "Imagen quitada de la galería. El cambio se aplicará al guardar el producto.");
+  }
+
   function renderImagePreview() {
     const container = $("productImagePreview");
     container.replaceChildren();
     if (!previewItems.length) {
       const hint = document.createElement("p");
       hint.className = "admin-hint";
-      hint.textContent = "Las imágenes seleccionadas aparecerán aquí.";
+      hint.textContent = "No hay imágenes en la galería. Podés agregar algunas, pegar una URL o dejarla vacía.";
       container.appendChild(hint);
       return;
     }
@@ -156,7 +204,11 @@
       label.className = "cover-label";
       label.textContent = index === 0 ? "Portada seleccionada" : `Imagen ${index + 1}`;
       const name = document.createElement("span");
+      name.className = "image-preview-name";
       name.textContent = item.name || `Imagen ${index + 1}`;
+
+      const actions = document.createElement("div");
+      actions.className = "image-preview-actions";
       const choose = document.createElement("button");
       choose.type = "button";
       choose.className = "choose-cover-button";
@@ -165,9 +217,26 @@
       choose.addEventListener("click", () => {
         const [selected] = previewItems.splice(index, 1);
         previewItems.unshift(selected);
+        form.image.value = previewItems[0]?.url || "";
         renderImagePreview();
       });
-      card.append(img, label, name, choose);
+
+      const replace = document.createElement("button");
+      replace.type = "button";
+      replace.className = "image-action-button";
+      replace.textContent = "Cambiar";
+      replace.title = `Cambiar únicamente la imagen ${index + 1}`;
+      replace.addEventListener("click", () => replaceSingleImage(index));
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "image-action-button danger";
+      remove.textContent = "Quitar";
+      remove.title = `Quitar imagen ${index + 1} de la galería`;
+      remove.addEventListener("click", () => removePreviewImage(index));
+
+      actions.append(choose, replace, remove);
+      card.append(img, label, name, actions);
       container.appendChild(card);
     });
   }
@@ -182,14 +251,36 @@
     renderImagePreview();
   }
 
-  function setFileImagePreview(files) {
-    clearImagePreview();
-    previewItems = files.map(file => {
-      const url = URL.createObjectURL(file);
-      previewObjectUrls.push(url);
-      return { url, name: file.name, file, local: true };
-    });
+  function addFileImagePreview(files) {
+    const problem = validateImageFiles(files);
+    if (problem) return status("formStatus", problem, "error");
+    // Si el usuario pegó una URL antes de cargar archivos, cuenta como una
+    // imagen de la galería y no se pierde al agregar fotos.
+    const pendingUrlCount = !previewItems.length && form.image.value.trim() ? 1 : 0;
+    if (previewItems.length + pendingUrlCount + files.length > MAX_PRODUCT_IMAGES) {
+      return status("formStatus", `Podés tener hasta ${MAX_PRODUCT_IMAGES} imágenes por producto. Actualmente hay ${previewItems.length + pendingUrlCount}.`, "error");
+    }
+    if (pendingUrlCount) {
+      previewItems.push({ url: form.image.value.trim(), name: "Imagen por URL", local: false });
+    }
+    previewItems.push(...files.map(makeLocalPreviewItem));
+    if (previewItems.length && !form.image.value.trim()) form.image.value = previewItems[0].url;
     renderImagePreview();
+    status("formStatus", `${files.length} imagen(es) agregada(s). Las imágenes anteriores se conservaron.`, "success");
+  }
+
+  function replaceAllFileImagePreview(files) {
+    if (!files.length) return;
+    const problem = validateImageFiles(files);
+    if (problem) return status("formStatus", problem, "error");
+    if (files.length > MAX_PRODUCT_IMAGES) {
+      return status("formStatus", `Podés seleccionar hasta ${MAX_PRODUCT_IMAGES} imágenes.`, "error");
+    }
+    clearImagePreview();
+    previewItems = files.map(makeLocalPreviewItem);
+    form.image.value = previewItems[0]?.url || "";
+    renderImagePreview();
+    status("formStatus", `Galería reemplazada: se cargarán ${files.length} imagen(es) nuevas y se quitarán las anteriores.`, "success");
   }
 
   async function getNextSlug() {
@@ -209,6 +300,7 @@
     clearImagePreview();
     $("productForm").reset();
     $("imageFiles").value = "";
+    $("replaceImageFiles").value = "";
     form.status.value = "active";
     $("formTitle").textContent = "Agregar producto";
     $("saveBtn").textContent = "Guardar producto";
@@ -246,6 +338,7 @@
     form.description.value = product.description || "";
     form.image.value = product.image || "";
     $("imageFiles").value = "";
+    $("replaceImageFiles").value = "";
     $("formTitle").textContent = `Editando: ${product.title}`;
     $("saveBtn").textContent = "Actualizar producto";
     $("cancelBtn").textContent = "Cancelar edición";
@@ -255,7 +348,7 @@
     setExistingImagePreview(product);
     calculateDiscount();
     updateAutoFields();
-    status("formStatus", "Podés conservar las imágenes actuales o elegir otra portada. Si seleccionás archivos nuevos, reemplazarán la galería actual.");
+    status("formStatus", "Podés cambiar una sola foto desde su miniatura, agregar imágenes sin perder las actuales o reemplazar toda la galería.");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -301,6 +394,7 @@
       return "El precio con descuento debe ser menor que el precio normal.";
     }
     if (!Number.isInteger(payload.stock) || payload.stock < 0) return "El stock debe ser un número entero igual o mayor que cero.";
+    if (previewItems.length > MAX_PRODUCT_IMAGES) return `Podés tener hasta ${MAX_PRODUCT_IMAGES} imágenes por producto.`;
     if (files.length > MAX_PRODUCT_IMAGES) return `Podés seleccionar hasta ${MAX_PRODUCT_IMAGES} imágenes por producto.`;
     for (const file of files) {
       if (!IMAGE_TYPES.includes(file.type)) return `El archivo ${file.name} no es PNG, JPG o WebP.`;
@@ -325,22 +419,27 @@
       .toLowerCase() || "imagen";
   }
 
-  async function uploadProductImages(items, slug) {
+  async function persistPreviewImages(slug) {
     const urls = [];
     const stamp = Date.now();
-    for (let index = 0; index < items.length; index += 1) {
-      const file = items[index].file;
-      status("formStatus", `Subiendo imagen ${index + 1} de ${items.length}...`);
-      const path = `products/${slug}/${stamp}-${index + 1}-${safeFileName(file.name)}`;
-      const { error } = await db.storage.from(BUCKET).upload(path, file, {
-        cacheControl: "3600",
-        upsert: false,
-        contentType: file.type
-      });
-      if (error) throw new Error(`No se pudo subir ${file.name}: ${error.message}`);
-      const { data } = db.storage.from(BUCKET).getPublicUrl(path);
-      if (!data?.publicUrl) throw new Error(`No se pudo obtener la URL pública de ${file.name}.`);
-      urls.push(data.publicUrl);
+    for (let index = 0; index < previewItems.length; index += 1) {
+      const item = previewItems[index];
+      if (item.local && item.file) {
+        status("formStatus", `Subiendo imagen ${index + 1} de ${previewItems.length}...`);
+        const path = `products/${slug}/${stamp}-${index + 1}-${safeFileName(item.file.name)}`;
+        const { error } = await db.storage.from(BUCKET).upload(path, item.file, {
+          cacheControl: "3600",
+          upsert: false,
+          contentType: item.file.type
+        });
+        if (error) throw new Error(`No se pudo subir ${item.file.name}: ${error.message}`);
+        const { data } = db.storage.from(BUCKET).getPublicUrl(path);
+        if (!data?.publicUrl) throw new Error(`No se pudo obtener la URL pública de ${item.file.name}.`);
+        urls.push(data.publicUrl);
+      } else if (item.url) {
+        // Las imágenes existentes se conservan en su posición original.
+        urls.push(item.url);
+      }
     }
     return urls;
   }
@@ -361,17 +460,16 @@
         throw new Error("Ese identificador ya existe. Elegí otro número.");
       }
 
-      if (fileItems.length) {
-        const uploadedUrls = await uploadProductImages(fileItems, payload.slug);
-        payload.images = uploadedUrls;
-        payload.image = uploadedUrls[0] || "";
-      } else if (previewItems.length) {
-        const imageUrls = previewItems.map(item => item.url).filter(Boolean);
+      if (previewItems.length) {
+        // Sube solo los archivos nuevos o reemplazados y conserva las URLs
+        // de las demás imágenes que ya estaban almacenadas en Supabase.
+        const imageUrls = await persistPreviewImages(payload.slug);
         payload.images = imageUrls;
         payload.image = imageUrls[0] || "";
-      } else if (previous && !payload.image) {
-        payload.images = normalizedProductImages(previous);
-        payload.image = payload.images[0] || "";
+      } else if (editingId) {
+        // Vaciar la galería es una acción intencional: se guarda sin imágenes.
+        payload.images = [];
+        payload.image = "";
       } else {
         payload.images = payload.image ? [payload.image] : [];
       }
@@ -1126,21 +1224,31 @@
   form.slug.addEventListener("input", updateAutoFields);
   [form.normalPrice, form.discountPrice].forEach(input => input.addEventListener("input", calculateDiscount));
 
+  form.image.addEventListener("change", () => {
+    const url = form.image.value.trim();
+    if (!url) return;
+    const nextItem = { url, name: "Imagen por URL", local: false };
+    if (previewItems.length) {
+      releasePreviewItem(previewItems[0]);
+      previewItems[0] = nextItem;
+    } else {
+      previewItems.unshift(nextItem);
+    }
+    renderImagePreview();
+    status("formStatus", "La portada se actualizará con la URL indicada. Las demás imágenes se conservarán.");
+  });
+
   $("imageFiles").addEventListener("change", event => {
     const files = [...event.target.files];
-    if (!files.length) {
-      const previous = editingId ? products.find(item => item.id === editingId) : null;
-      if (previous) setExistingImagePreview(previous);
-      else { clearImagePreview(); renderImagePreview(); }
-      return;
-    }
-    if (files.length > MAX_PRODUCT_IMAGES) {
-      status("formStatus", `Podés seleccionar hasta ${MAX_PRODUCT_IMAGES} imágenes.`, "error");
-      event.target.value = "";
-      return;
-    }
-    setFileImagePreview(files);
-    status("formStatus", "Elegí cuál miniatura será la portada antes de guardar.");
+    if (files.length) addFileImagePreview(files);
+    // Permite volver a seleccionar el mismo archivo si hace falta.
+    event.target.value = "";
+  });
+
+  $("replaceImageFiles").addEventListener("change", event => {
+    const files = [...event.target.files];
+    if (files.length) replaceAllFileImagePreview(files);
+    event.target.value = "";
   });
 
   $("adminSearch").addEventListener("input", renderProductList);

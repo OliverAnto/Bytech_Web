@@ -85,12 +85,16 @@
               <div class="admin-field"><label for="subtitle">Subtítulo</label><input id="subtitle" maxlength="180" placeholder="Audio de alta resolución"></div>
             </div>
             <div class="admin-field"><label for="description">Descripción</label><textarea id="description" placeholder="Descripción y detalles del producto"></textarea></div>
-            <div class="form-grid">
-              <div class="admin-field"><label for="imageFiles">Seleccionar imágenes del producto</label><input id="imageFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple><p class="admin-hint">Podés elegir hasta 8 imágenes (PNG, JPG o WebP, máximo 8 MB cada una). Después elegí cuál será la portada.</p></div>
-              <div class="admin-field"><label for="image">O pegar URL de imagen</label><input id="image" placeholder="https://... (opcional)"><label for="galleryBase" style="margin-top:6px">Carpeta de galería</label><input id="galleryBase" placeholder="Se genera automáticamente" readonly></div>
+            <div class="form-grid two">
+              <div class="admin-field"><label for="imageFiles">Agregar imágenes a la galería</label><input id="imageFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple><p class="admin-hint">Agrega fotos nuevas sin quitar las que ya existen. Máximo 8 imágenes en total, 8 MB cada una.</p></div>
+              <div class="admin-field"><label for="replaceImageFiles">Reemplazar galería completa</label><input id="replaceImageFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple><p class="admin-hint">Usá esta opción solo cuando quieras sustituir todas las fotos actuales por un conjunto nuevo.</p></div>
+            </div>
+            <div class="form-grid two">
+              <div class="admin-field"><label for="image">O pegar URL de imagen</label><input id="image" placeholder="https://... (opcional)"></div>
+              <div class="admin-field"><label for="galleryBase">Carpeta de galería</label><input id="galleryBase" placeholder="Se genera automáticamente" readonly></div>
             </div>
             <div id="productImagePreview" class="image-preview-grid" aria-live="polite"><p class="admin-hint">Las imágenes seleccionadas aparecerán aquí.</p></div>
-            <p class="admin-hint">Usá el botón «Elegir portada» de cualquier miniatura para definir qué foto se mostrará primero en el catálogo y en el detalle.</p>
+            <p class="admin-hint">En cada miniatura podés elegir la portada, cambiar solamente esa imagen o quitarla. Los cambios se aplican al guardar el producto.</p>
             <div class="admin-field"><label>Características (features)</label><div id="featuresContainer" class="feature-list"></div><div><button id="addFeatureBtn" class="admin-button" type="button">+ Agregar característica</button></div><p class="admin-hint">Cada característica tiene un título y un texto corto. Se conserva como una lista JSON en Supabase.</p></div>
             <div class="admin-actions">
               <button class="admin-button primary" id="saveBtn" type="submit">Guardar producto</button>
