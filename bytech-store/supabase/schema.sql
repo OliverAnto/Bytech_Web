@@ -121,3 +121,110 @@ using (user_id = (select auth.uid()));
 -- IMPORTANTE: no se habilitan políticas de registro público ni tabla de pedidos.
 -- Después de crear el usuario en Authentication > Users, agrega su UUID así:
 -- insert into public.admin_users (user_id) values ('UUID-DEL-USUARIO-ADMIN');
+
+
+-- Galería de imágenes asociadas al producto. La columna image sigue siendo
+-- la portada para mantener compatibilidad con productos y carritos existentes.
+alter table public.products
+  add column if not exists images jsonb not null default '[]'::jsonb;
+
+update public.products
+set images = jsonb_build_array(image)
+where images = '[]'::jsonb and nullif(image, '') is not null;
+
+-- Configuración pública de la tienda (por ahora, el logo).
+create table if not exists public.store_settings (
+  key text primary key,
+  value text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+alter table public.store_settings enable row level security;
+revoke all on table public.store_settings from anon, authenticated;
+grant select on table public.store_settings to anon, authenticated;
+grant insert, update, delete on table public.store_settings to authenticated;
+
+drop policy if exists "Anyone can read store settings" on public.store_settings;
+create policy "Anyone can read store settings"
+on public.store_settings
+for select
+to anon, authenticated
+using (true);
+
+drop policy if exists "Admins can insert store settings" on public.store_settings;
+create policy "Admins can insert store settings"
+on public.store_settings
+for insert
+to authenticated
+with check ((select public.is_bytech_admin()));
+
+drop policy if exists "Admins can update store settings" on public.store_settings;
+create policy "Admins can update store settings"
+on public.store_settings
+for update
+to authenticated
+using ((select public.is_bytech_admin()))
+with check ((select public.is_bytech_admin()));
+
+drop policy if exists "Admins can delete store settings" on public.store_settings;
+create policy "Admins can delete store settings"
+on public.store_settings
+for delete
+to authenticated
+using ((select public.is_bytech_admin()));
+
+-- Bucket público para imágenes de productos y logo. La lectura es pública;
+-- solo los usuarios incluidos en admin_users pueden subir, reemplazar o borrar.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'bytech-assets',
+  'bytech-assets',
+  true,
+  10485760,
+  array['image/png', 'image/jpeg', 'image/webp']::text[]
+)
+on conflict (id) do update
+set public = true,
+    file_size_limit = 10485760,
+    allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp']::text[];
+
+drop policy if exists "Public can view bytech assets" on storage.objects;
+create policy "Public can view bytech assets"
+on storage.objects
+for select
+to anon, authenticated
+using (bucket_id = 'bytech-assets');
+
+drop policy if exists "Admins can upload bytech assets" on storage.objects;
+create policy "Admins can upload bytech assets"
+on storage.objects
+for insert
+to authenticated
+with check (
+  bucket_id = 'bytech-assets'
+  and (select public.is_bytech_admin())
+);
+
+drop policy if exists "Admins can update bytech assets" on storage.objects;
+create policy "Admins can update bytech assets"
+on storage.objects
+for update
+to authenticated
+using (
+  bucket_id = 'bytech-assets'
+  and (select public.is_bytech_admin())
+)
+with check (
+  bucket_id = 'bytech-assets'
+  and (select public.is_bytech_admin())
+);
+
+drop policy if exists "Admins can delete bytech assets" on storage.objects;
+create policy "Admins can delete bytech assets"
+on storage.objects
+for delete
+to authenticated
+using (
+  bucket_id = 'bytech-assets'
+  and (select public.is_bytech_admin())
+);

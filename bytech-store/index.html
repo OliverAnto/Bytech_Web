@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#08111f">
+  <link rel="icon" data-brand-favicon href="assets/favicon.svg">
   <meta name="description" content="Bytech Costa Rica: tecnología, audio y accesorios.">
   <title>Bytech Costa Rica | Tecnología</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,8 +17,8 @@
 
   <header class="site-header">
     <a class="brand" href="index.html" aria-label="Bytech, inicio">
-      <span class="brand-mark">B</span>
-      <span class="brand-name">BYTECH<small>COSTA RICA</small></span>
+      <img class="brand-logo hidden" data-brand-logo alt="Bytech Costa Rica">
+      <span class="brand-copy"><span class="brand-mark">B</span><span class="brand-name">BYTECH<small>COSTA RICA</small></span></span>
     </a>
     <nav class="main-nav" aria-label="Navegación principal">
       <a class="active" href="#inicio">Inicio</a>
@@ -99,7 +100,7 @@
   </main>
 
   <footer class="site-footer">
-    <a class="brand footer-brand" href="#inicio"><span class="brand-mark">B</span><span class="brand-name">BYTECH<small>COSTA RICA</small></span></a>
+    <a class="brand footer-brand" href="#inicio"><img class="brand-logo hidden" data-brand-logo alt="Bytech Costa Rica"><span class="brand-copy"><span class="brand-mark">B</span><span class="brand-name">BYTECH<small>COSTA RICA</small></span></span></a>
     <p>© <span id="currentYear"></span> Bytech Costa Rica. Tecnología para tu día a día.</p>
     <a href="admin.html">Administración</a>
   </footer>
@@ -134,6 +135,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
+  <script src="js/branding.js"></script>
   <script src="js/store.js"></script>
 </body>
 </html>

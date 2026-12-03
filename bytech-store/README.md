@@ -1,79 +1,105 @@
 # Bytech Costa Rica — tienda online
 
-Primera versión de una tienda estática con catálogo conectado a Supabase, carrito persistente en el navegador y cierre de compra por WhatsApp.
+Versión estática para Netlify + Supabase. Incluye catálogo, filtros, carrito con cierre por WhatsApp, panel de administración, recuperación de contraseña, carga de imágenes de productos y carga del logo de la tienda.
 
-## Qué incluye
+## Archivos principales
 
-- `index.html`: tienda pública, filtros, catálogo y carrito lateral.
-- `admin.html`: acceso privado y administración de productos/inventario.
+- `index.html`: tienda pública.
+- `admin.html`: panel privado de productos, inventario y logo.
 - `js/config.js`: URL y clave pública de Supabase, número de WhatsApp y nombre de la tienda.
-- `supabase/schema.sql`: tablas, permisos y políticas RLS.
-- `css/styles.css`: diseño responsive oscuro/tecnológico.
+- `js/admin.js`: login, recuperación de contraseña, productos, carga de imágenes y logo.
+- `js/store.js`: catálogo, galería por producto y carrito.
+- `js/branding.js`: lectura del logo guardado en Supabase.
+- `supabase/schema.sql`: tablas, políticas RLS, bucket de imágenes y permisos.
 
-No incluye pasarela de pago ni registro de pedidos. Al finalizar, el sitio abre WhatsApp con el resumen del pedido. El inventario se cambia manualmente desde el panel administrativo.
+## 1. Configurar Supabase
 
-## 1. Crear Supabase
+1. Abrí tu proyecto de Supabase.
+2. Entrá en **SQL Editor → New query**.
+3. Abrí `supabase/schema.sql`, copiá todo el contenido y ejecutalo.
+   - El script es idempotente para las tablas, columnas y políticas de este proyecto; puede volver a ejecutarse para aplicar la ampliación de imágenes y del logo.
+   - Crea el bucket público `bytech-assets` y políticas para que solo los usuarios administradores puedan subir, reemplazar o borrar imágenes.
+4. En **Project Settings → API** (o **Connect**, según la interfaz), copiá la Project URL y la clave pública `anon` o `publishable`.
+5. Abrí `js/config.js` y reemplazá `"xx"` en `SUPABASE_ANON_KEY` por esa clave pública real. La URL ya está cargada para el proyecto recibido; verificá que corresponda a tu proyecto.
+6. No pegues nunca la clave `service_role`, `secret` ni una clave privada en archivos del sitio.
 
-1. Crea un proyecto en [supabase.com](https://supabase.com/).
-2. Abre **SQL Editor** en el panel de Supabase.
-3. Copia y ejecuta el contenido completo de `supabase/schema.sql`.
-4. En **Project Settings / API** (o Connect, según el panel), copia la Project URL y la clave pública `anon` o `publishable`.
-5. Abre `js/config.js` y reemplaza:
-   - `PEGA_AQUI_LA_URL_DEL_PROYECTO`
-   - `PEGA_AQUI_LA_CLAVE_PUBLICABLE_O_ANON`
-6. Revisa `WHATSAPP_NUMBER`. Está configurado inicialmente con `50660399665`; cámbialo si corresponde. Debe escribirse con código de país y solo números.
+`js/config.js` contiene también el número de WhatsApp inicial `50660399665`; cambialo si el número de pedidos es otro. Debe ir con código de país y solo números.
 
-**Seguridad:** la clave pública/anon está diseñada para el navegador y solo es segura con RLS correctamente configurado. Nunca copies una clave `service_role`, `secret` o privada en `config.js`, HTML, JavaScript o GitHub.
+## 2. Usuario administrador
 
-## 2. Crear el usuario administrador
+Si ya tenés un usuario no hace falta crear otro:
 
-1. En Supabase abre **Authentication / Users**.
-2. Crea un usuario con el correo y contraseña del administrador. No hace falta habilitar registro público.
-3. Copia el UUID/ID de ese usuario.
-4. En SQL Editor ejecuta, sustituyendo el UUID:
+1. Entrá en **Authentication → Users** y localizá el usuario existente.
+2. Copiá su UUID/ID.
+3. En SQL Editor ejecutá (reemplazando el valor):
 
 ```sql
 insert into public.admin_users (user_id)
-values ('UUID-DEL-USUARIO-ADMIN');
+values ('UUID-DEL-USUARIO-ADMIN')
+on conflict (user_id) do nothing;
 ```
 
-5. Abre `admin.html`, inicia sesión y prueba agregar un producto.
+Si ya está registrado en `admin_users`, no hagás nada más. El panel solo permite entrar a usuarios que estén en esa tabla.
 
-La tabla `admin_users` es la lista de administradores autorizados. No agregues usuarios desconocidos.
+## 3. Cargar imágenes de productos
 
-## 3. Agregar imágenes
+1. Abrí `admin.html` e iniciá sesión.
+2. En **Agregar producto**, completá los datos.
+3. En **Seleccionar imágenes del producto**, elegí una o varias imágenes PNG, JPG/JPEG o WebP.
+4. La primera imagen elegida será la portada. Las demás quedan en la galería; en la tienda se pueden recorrer con las flechas sobre la foto.
+5. Guardá el producto.
 
-El campo **Ruta o URL de imagen** acepta una URL HTTPS completa o una ruta relativa al sitio. Por ejemplo:
+Las imágenes se suben a Supabase Storage, al bucket `bytech-assets`, bajo la carpeta `products/`. No hace falta subirlas a GitHub ni volver a desplegar Netlify cada vez que agregás un producto.
+
+Límites por producto: hasta 8 imágenes, de máximo 8 MB cada una. La carga desde el panel requiere que el usuario esté incluido en `admin_users` y que se haya ejecutado `supabase/schema.sql`.
+
+También podés usar una URL HTTPS en el campo opcional **O pegar URL de imagen** en lugar de seleccionar archivos.
+
+## 4. Cargar o cambiar el logo
+
+1. Desde el panel administrativo, bajá al bloque **Logo de la tienda**.
+2. Seleccioná un PNG, JPG/JPEG o WebP de hasta 5 MB. Para fondos oscuros, se recomienda PNG transparente.
+3. Revisá la vista previa y presioná **Guardar logo**.
+
+El logo se guarda en Supabase Storage y aparece automáticamente en el encabezado de la tienda, pie de página, panel de administración y favicon del navegador. No hace falta desplegar nuevamente el sitio para cambiarlo.
+
+## 5. Recuperar contraseña
+
+En la pantalla de `admin.html`, usá **¿Olvidaste tu contraseña?**. Para que el enlace de correo funcione, entrá en Supabase → **Authentication → URL Configuration → Redirect URLs** y agregá la dirección exacta:
 
 ```text
-aud/kz-libra/kz-libra1.png
+https://TU-SITIO.netlify.app/admin.html?reset=1
 ```
 
-En ese caso coloca el archivo en `aud/kz-libra/kz-libra1.png` dentro del proyecto. También puedes usar una URL pública HTTPS. La base de datos solo almacena la ruta, no sube imágenes.
+Sustituí `TU-SITIO` por el subdominio real de Netlify. También verificá que la URL de tu sitio esté configurada como Site URL si corresponde.
 
-## 4. Probar localmente
+## 6. Publicar en Netlify sin provocar el 404
 
-No abras los archivos con doble clic. Usa un servidor local, por ejemplo con VS Code y la extensión **Live Server**, o ejecuta desde la carpeta del proyecto:
+Este ZIP tiene `index.html` directamente en la raíz. Al subir el contenido de esta carpeta a la raíz del repositorio, configurá Netlify así:
+
+| Campo | Valor |
+|---|---|
+| Base directory | Vacío |
+| Build command | Vacío |
+| Publish directory | `.` |
+| Package directory | Vacío |
+
+Si el repositorio contiene una carpeta adicional `bytech-store` y subiste esta carpeta dentro de ella, el Publish directory deberá ser `bytech-store`. Lo importante es que `index.html` quede en la raíz efectiva que Netlify publica.
+
+## 7. Funcionamiento de la tienda
+
+- Los productos y el inventario se guardan en Supabase.
+- Los visitantes solo ven los productos con estado **Publicado**.
+- El carrito y los datos del comprador se conservan localmente en el navegador.
+- La compra se prepara para enviarse por WhatsApp; no se registra un pedido ni se descuenta stock automáticamente.
+- El logo y las imágenes se almacenan en Supabase Storage.
+
+## 8. Prueba local
+
+No abras los HTML con doble clic. Desde esta carpeta podés ejecutar:
 
 ```bash
 python -m http.server 5500
 ```
 
-Después abre `http://localhost:5500`.
-
-## 5. Publicar con GitHub y Netlify
-
-1. Crea un repositorio en GitHub y sube el contenido de esta carpeta.
-2. En Netlify selecciona **Add new project / Import an existing project** y conecta el repositorio de GitHub.
-3. Para esta versión estática deja el comando de build vacío y usa `.` como directorio de publicación (publish directory).
-4. Publica el sitio. Netlify volverá a desplegar cuando subas cambios al repositorio.
-
-Los productos, precios y existencias se guardan en Supabase: no necesitan un nuevo deploy. Solo se publica de nuevo cuando cambias el código, diseño o imágenes incluidas en el repositorio.
-
-## 6. Comportamiento del carrito
-
-- El carrito y los datos del comprador se guardan en `localStorage` del navegador.
-- El botón de compra genera un resumen con productos, cantidades y total estimado y lo abre en WhatsApp.
-- El pedido no queda registrado en Supabase.
-- El stock no se descuenta automáticamente: como no existe un registro de pedidos/confirmaciones, debes actualizar el inventario manualmente cuando confirmes una venta.
-- El precio mostrado es un total estimado; disponibilidad, entrega y forma de pago se confirman por WhatsApp.
+Y abrir `http://localhost:5500`.

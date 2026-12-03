@@ -1,7 +1,7 @@
 (function () {
   const config = window.BYTECH_CONFIG || {};
   const missing = !config.SUPABASE_URL || !config.SUPABASE_ANON_KEY ||
-    config.SUPABASE_URL.includes("PEGA_AQUI") || config.SUPABASE_ANON_KEY.includes("PEGA_AQUI");
+    config.SUPABASE_URL.includes("PEGA_AQUI") || config.SUPABASE_ANON_KEY.includes("PEGA_AQUI") || config.SUPABASE_ANON_KEY === "xx" || config.SUPABASE_ANON_KEY.length < 20;
 
   window.getBytechSupabase = function () {
     if (missing) throw new Error("Falta configurar la URL y la clave pública de Supabase en js/config.js.");

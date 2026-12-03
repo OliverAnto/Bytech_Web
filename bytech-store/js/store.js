@@ -63,9 +63,10 @@
   async function loadProducts() {
     try {
       supabaseClient = window.getBytechSupabase();
+      await window.loadBytechBranding?.(supabaseClient);
       const { data, error } = await supabaseClient
         .from("products")
-        .select("id, slug, title, brand, category, price, stock, status, badge, subtitle, description, image, gallery_base, whatsapp_text, features")
+        .select("id, slug, title, brand, category, price, stock, status, badge, subtitle, description, image, images, gallery_base, whatsapp_text, features")
         .eq("status", "active")
         .order("title", { ascending: true });
       if (error) throw error;
@@ -143,27 +144,68 @@
     }
     visible.forEach(product => elements.grid.appendChild(createProductCard(product)));
   }
+  function productImages(product) {
+    const saved = Array.isArray(product.images)
+      ? product.images.filter(url => typeof url === "string" && url.trim())
+      : [];
+    const urls = saved.length ? saved : (product.image ? [product.image] : []);
+    return [...new Set(urls.map(imagePath).filter(Boolean))];
+  }
+
   function createProductCard(product) {
     const card = document.createElement("article");
     card.className = "product-card";
     const imageWrap = document.createElement("div");
     imageWrap.className = "product-image-wrap";
     if (product.badge) imageWrap.appendChild(textElement("span", "product-badge", product.badge));
-    const path = imagePath(product.image);
-    if (path) {
+
+    const gallery = productImages(product);
+    if (gallery.length) {
       const img = document.createElement("img");
       img.className = "product-image";
-      img.src = path;
       img.alt = product.title || "Producto Bytech";
       img.loading = "lazy";
+      let galleryIndex = 0;
+      let counter = null;
+      const showImage = () => {
+        img.src = gallery[galleryIndex];
+        img.alt = `${product.title || "Producto Bytech"} - imagen ${galleryIndex + 1} de ${gallery.length}`;
+        if (counter) counter.textContent = `${galleryIndex + 1} / ${gallery.length}`;
+      };
       img.onerror = () => {
         img.remove();
+        imageWrap.querySelectorAll(".product-gallery-arrow,.product-gallery-count").forEach(node => node.remove());
         imageWrap.appendChild(textElement("div", "image-placeholder", "B."));
       };
       imageWrap.appendChild(img);
+
+      if (gallery.length > 1) {
+        const prev = textElement("button", "product-gallery-arrow prev", "‹");
+        prev.type = "button";
+        prev.setAttribute("aria-label", "Ver imagen anterior");
+        prev.addEventListener("click", event => {
+          event.preventDefault();
+          event.stopPropagation();
+          galleryIndex = (galleryIndex - 1 + gallery.length) % gallery.length;
+          showImage();
+        });
+        const next = textElement("button", "product-gallery-arrow next", "›");
+        next.type = "button";
+        next.setAttribute("aria-label", "Ver imagen siguiente");
+        next.addEventListener("click", event => {
+          event.preventDefault();
+          event.stopPropagation();
+          galleryIndex = (galleryIndex + 1) % gallery.length;
+          showImage();
+        });
+        counter = textElement("span", "product-gallery-count", `1 / ${gallery.length}`);
+        imageWrap.append(prev, next, counter);
+      }
+      showImage();
     } else {
       imageWrap.appendChild(textElement("div", "image-placeholder", "B."));
     }
+
     const info = document.createElement("div");
     info.className = "product-info";
     info.appendChild(textElement("p", "product-brand", product.brand || categoryLabel(product.category || "Bytech")));
