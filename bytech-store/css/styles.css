@@ -264,3 +264,34 @@ h1, h2 { font-family: "Space Grotesk", sans-serif; }
   .product-image-wrap { height: 245px; }
   .product-price-row { flex-direction: row; align-items: baseline; }
 }
+
+/* Importación y exportación del catálogo */
+.admin-import-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-import-actions .admin-button { flex: 1 1 120px; }
+.admin-check-label { display: flex; align-items: center; gap: 8px; margin: 10px 0; color: var(--muted); font-size: 11px; }
+.admin-check-label input { accent-color: var(--accent); }
+.admin-field input[type="file"] { max-width: 100%; }
+.detail-cart-open { padding: 0; border: 0; background: transparent; cursor: pointer; font: inherit; }
+.detail-cart-open:focus-visible, .detail-view-cart:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.detail-body.cart-open { overflow: hidden; }
+#detailCartPanel { z-index: 60; }
+#detailCartBackdrop { z-index: 59; }
+#detailCartPanel .cart-items { flex: 1; min-height: 0; }
+#detailCartPanel .cart-checkout { flex-shrink: 0; max-height: 58vh; overflow-y: auto; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+#detailCartPanel .buyer-fields input { color-scheme: dark; }
+#detailToast { z-index: 90; }
+@media (max-width: 700px) {
+  .admin-import-actions { display: grid; grid-template-columns: 1fr; }
+  #detailCartPanel { padding: 18px; }
+  #detailCartPanel .cart-checkout { max-height: 62vh; }
+}
+
+
+/* Carrito autónomo en la ficha de producto: no depende del drawer de index.html. */
+.detail-body #detailCartBackdrop { position: fixed; z-index: 1090; inset: 0; }
+.detail-body #detailCartPanel { position: fixed; z-index: 1091; top: 0; right: 0; width: min(440px, 100vw); height: 100dvh; display: flex; visibility: visible; pointer-events: none; transform: translateX(105%); }
+.detail-body #detailCartBackdrop.open { visibility: visible; opacity: 1; pointer-events: auto; }
+.detail-body #detailCartPanel.open { transform: translateX(0); pointer-events: auto; }
+.detail-body #detailCartPanel:not(.open) { pointer-events: none; }
+.detail-body #detailCartPanel button,
+.detail-body #detailCartPanel input { pointer-events: auto; }

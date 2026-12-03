@@ -5,7 +5,7 @@ Proyecto estático para Netlify + Supabase. Esta versión agrega páginas de det
 ## Contenido principal
 
 - `index.html`: catálogo principal. El enlace superior de Administración se quitó; se conserva Administración en el pie de página.
-- `producto.html`: ficha individual del producto, abierta desde una tarjeta con `producto.html?slug=10001`.
+- `producto.html`: ficha individual del producto, abierta desde una tarjeta con `producto.html?slug=10001`. La ficha incluye su propio carrito lateral y no necesita volver al catálogo para abrirlo.
 - `admin.html`: panel para productos, inventario, precios, descuentos, marcas, categorías, portada, logo y redes sociales.
 - `js/store.js`: catálogo, filtros, tarjetas, carrito y enlaces de redes sociales.
 - `js/product-detail.js`: ficha del producto, galería, descuentos y consulta por WhatsApp.
@@ -37,7 +37,7 @@ Para una instalación completamente nueva, ejecutá `supabase/schema.sql` en lug
 - Al hacer clic o tocar una tarjeta se abre `producto.html?slug=IDENTIFICADOR`.
 - La ficha muestra nombre, descripción, marca, categoría, identificador, stock, características, fotografías y precio.
 - Las miniaturas permiten elegir la fotografía que se quiere ver.
-- El botón «Agregar al carrito» funciona directamente desde la ficha, actualiza el contador y guarda en la misma clave local que usa el carrito principal (`bytech_cart_v2`). El enlace «Ver carrito» vuelve al catálogo y abre el carrito automáticamente.
+- El botón «Agregar al carrito» funciona directamente desde la ficha, actualiza el contador y guarda en la misma clave local que usa el carrito principal (`bytech_cart_v2`). Los botones de carrito abren el panel lateral en la propia ficha sin redirigir a la página principal.
 - El botón de WhatsApp prepara una consulta con el nombre, identificador y precio vigente.
 
 ### 2. Precio normal y descuento
@@ -133,3 +133,35 @@ El `netlify.toml` de este paquete también indica `publish = "."`.
 - El carrito y los datos del comprador se conservan en el navegador.
 - El checkout se prepara por WhatsApp. No se registra una orden en la web ni se descuenta stock automáticamente.
 - Los productos, inventario, logo, imágenes y redes sociales se guardan en Supabase.
+
+## Importación y exportación del catálogo
+
+Desde **Administración → Importar y exportar catálogo**:
+
+- **Descargar plantilla Excel:** genera un libro con las hojas `Plantilla` y `Guía`.
+- **Exportar Excel:** descarga todos los productos en una hoja `Productos`.
+- **Exportar CSV:** descarga los mismos datos en formato CSV.
+- **Importar:** acepta `.xlsx`, `.xls` y `.csv`.
+- **Actualización controlada:** por defecto, los identificadores que ya existen se omiten. Marcá «Actualizar productos cuando el identificador ya exista» solamente cuando querás reemplazar los datos de esos productos.
+- Las marcas y categorías nuevas se crean automáticamente al importar, usando la misma normalización contra duplicados que el administrador.
+
+### Columnas de importación y exportación
+
+`slug`, `title`, `brand`, `category`, `normal_price`, `discount_price`, `stock`, `status`, `badge`, `subtitle`, `description`, `image`, `images_json`, `features_json`.
+
+- `slug`: identificador numérico único. Si se deja vacío al importar, el sistema genera uno automáticamente.
+- `normal_price`: precio normal en colones.
+- `discount_price`: precio promocional; se deja vacío cuando no hay descuento.
+- `image`: URL pública de la portada.
+- `images_json`: arreglo JSON con las URLs de las imágenes de la galería.
+- `features_json`: arreglo JSON con objetos `title` y `text`.
+
+Las imágenes binarias no se incrustan en Excel/CSV. Para importarlas por archivo, primero cargá las imágenes en una URL pública o usá la selección de archivos del panel de administración. CSV trabaja con una sola hoja y contiene las mismas columnas de producto.
+
+## Modelo de productos
+
+Esta versión trabaja con **un registro por producto**. No incluye selector de colores/modelos ni requiere una tabla `product_variants` en Supabase. Para productos que solamente se diferencien por color, podés usar **Duplicar** desde el administrador y guardar cada uno como producto independiente.
+
+## Carrito desde la ficha
+
+`producto.html` incluye el panel del carrito, con cantidades, eliminación de artículos, resumen y envío del pedido a WhatsApp. El carrito comparte la clave `bytech_cart_v2` con la página principal. Abrir el carrito desde la ficha no redirige a `index.html`.

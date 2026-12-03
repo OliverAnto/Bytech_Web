@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=20261203-catalogo-simple">
 </head>
 <body class="admin-body">
   <main class="admin-shell">
@@ -108,6 +108,17 @@
             <div id="adminProductList" class="admin-product-list"><p class="admin-hint">Cargando productos...</p></div>
           </section>
           <section class="admin-card">
+            <div class="admin-section-header"><h2>Importar y exportar catálogo</h2></div>
+            <p class="admin-hint">Descargá una plantilla, exportá el catálogo o importá un archivo Excel (.xlsx) o CSV. Se incluyen los datos principales, precios, inventario, imágenes y características de cada producto.</p>
+            <div class="admin-import-actions">
+              <button class="admin-button" id="downloadTemplateBtn" type="button">Descargar plantilla</button>
+              <button class="admin-button" id="exportExcelBtn" type="button">Exportar Excel</button>
+              <button class="admin-button" id="exportCsvBtn" type="button">Exportar CSV</button>
+            </div>
+            <div class="admin-field" style="margin-top:14px"><label for="importFile">Archivo para importar (.xlsx, .xls o .csv)</label><input id="importFile" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"><label class="admin-check-label"><input id="updateExistingImport" type="checkbox"> Actualizar productos cuando el identificador ya exista</label><button class="admin-button primary" id="importProductsBtn" type="button">Importar productos</button><p id="importStatus" class="admin-status" role="status"></p></div>
+            <p class="admin-hint">Si no marcás «Actualizar», los identificadores existentes se omiten para evitar sobrescribir productos por accidente. Las imágenes del archivo deben ser URLs públicas; para imágenes locales, usá la carga de fotografías del formulario.</p>
+          </section>
+          <section class="admin-card">
             <div class="admin-section-header"><h2>Logo de la tienda</h2></div>
             <p class="admin-hint">Seleccioná el logo de Bytech para mostrarlo en el encabezado, pie de página, panel de administración y pestaña del navegador.</p>
             <form id="logoForm" class="admin-form">
@@ -143,9 +154,10 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/admin.js"></script>
+  <script src="js/admin.js?v=20261203-catalogo-simple"></script>
 </body>
 </html>

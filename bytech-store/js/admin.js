@@ -225,7 +225,7 @@
     updateAutoFields();
   }
 
-  function fillForm(product) {
+  async function fillForm(product) {
     editingId = product.id;
     // Restablecer los filtros para que siempre estén disponibles las opciones
     // actuales del producto al entrar en modo edición.
@@ -620,7 +620,7 @@
       const edit = document.createElement("button");
       edit.type = "button";
       edit.textContent = "Editar";
-      edit.addEventListener("click", () => fillForm(product));
+      edit.addEventListener("click", () => { void fillForm(product).catch(error => status("formStatus", error.message || "No se pudo cargar el producto.", "error")); });
       const duplicate = document.createElement("button");
       duplicate.type = "button";
       duplicate.className = "duplicate";
@@ -636,6 +636,197 @@
       row.append(info, actions);
       list.appendChild(row);
     });
+  }
+
+  function getXlsx() {
+    if (!window.XLSX) throw new Error("No se pudo cargar el lector de Excel. Revisá la conexión a Internet y recargá el panel.");
+    return window.XLSX;
+  }
+
+  const IMPORT_COLUMNS = ["slug", "title", "brand", "category", "normal_price", "discount_price", "stock", "status", "badge", "subtitle", "description", "image", "images_json", "features_json"];
+
+  async function buildExportData() {
+    const rows = products.map(product => ({
+      slug: product.slug,
+      title: product.title,
+      brand: product.brand,
+      category: product.category,
+      normal_price: product.normal_price ?? product.price,
+      discount_price: product.discount_price ?? "",
+      stock: product.stock,
+      status: product.status,
+      badge: product.badge || "",
+      subtitle: product.subtitle || "",
+      description: product.description || "",
+      image: product.image || "",
+      images_json: JSON.stringify(Array.isArray(product.images) ? product.images : (product.image ? [product.image] : [])),
+      features_json: JSON.stringify(Array.isArray(product.features) ? product.features : [])
+    }));
+    return { rows };
+  }
+
+  function makeWorkbook(rows, sheetName = "Productos") {
+    const XLSX = getXlsx();
+    const values = [IMPORT_COLUMNS, ...rows.map(row => IMPORT_COLUMNS.map(column => row[column] ?? ""))];
+    const worksheet = XLSX.utils.aoa_to_sheet(values);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+    return workbook;
+  }
+
+  async function exportCatalog(bookType) {
+    const button = bookType === "xlsx" ? $("exportExcelBtn") : $("exportCsvBtn");
+    try {
+      setBusy(button, true, "Preparando...");
+      const { rows } = await buildExportData();
+      const workbook = makeWorkbook(rows, "Productos");
+      const date = new Date().toISOString().slice(0, 10);
+      getXlsx().writeFile(workbook, `bytech-catalogo-${date}.${bookType}`, bookType === "csv" ? { bookType: "csv" } : {});
+      status("importStatus", `Exportación completada: ${rows.length} productos.`, "success");
+    } catch (error) {
+      console.error(error);
+      status("importStatus", error.message || "No se pudo exportar el catálogo.", "error");
+    } finally {
+      setBusy(button, false);
+    }
+  }
+
+  function downloadTemplate() {
+    try {
+      const XLSX = getXlsx();
+      const workbook = XLSX.utils.book_new();
+      const worksheet = XLSX.utils.aoa_to_sheet([IMPORT_COLUMNS]);
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Plantilla");
+      const guide = [
+        ["Columna", "Descripción"],
+        ["slug", "Identificador numérico único. Dejalo vacío para generar uno automáticamente."],
+        ["title", "Nombre del producto (obligatorio)."],
+        ["brand", "Marca. Si no existe, se crea automáticamente."],
+        ["category", "Categoría. Si no existe, se crea automáticamente."],
+        ["normal_price", "Precio normal en colones (obligatorio)."],
+        ["discount_price", "Precio rebajado; dejar vacío si no hay descuento."],
+        ["stock", "Existencias del producto. Debe ser un entero igual o mayor que cero."],
+        ["status", "active o inactive."],
+        ["badge", "Etiqueta opcional, por ejemplo Nuevo o Más vendido."],
+        ["subtitle", "Subtítulo opcional del producto."],
+        ["description", "Descripción del producto."],
+        ["image", "URL pública de la imagen de portada."],
+        ["images_json", "Lista JSON de URLs públicas de imágenes."],
+        ["features_json", "Lista JSON de objetos con title y text."],
+        ["Importante", "Excel/CSV no incorpora archivos binarios. Las imágenes deben estar en URLs públicas o cargarse desde el administrador."],
+        ["Duplicados", "Por defecto los slugs existentes se omiten. Marcá Actualizar en el panel para reemplazarlos."]
+      ];
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(guide), "Guía");
+      XLSX.writeFile(workbook, "plantilla-importacion-bytech.xlsx");
+      status("importStatus", "Plantilla descargada. Completá las columnas y conservá los encabezados.", "success");
+    } catch (error) {
+      status("importStatus", error.message || "No se pudo crear la plantilla.", "error");
+    }
+  }
+
+  function normalizeHeader(value) { return normalizeName(value); }
+  function getCell(row, aliases) {
+    const keys = Object.keys(row || {});
+    for (const alias of aliases) {
+      const found = keys.find(key => normalizeHeader(key) === normalizeHeader(alias));
+      if (found !== undefined) return row[found];
+    }
+    return "";
+  }
+  function parseJsonCell(value, fallback) {
+    if (Array.isArray(value) || (value && typeof value === "object")) return value;
+    const raw = String(value || "").trim();
+    if (!raw) return fallback;
+    try { return JSON.parse(raw); } catch { return fallback; }
+  }
+  function parseImagesCell(value, fallback = []) {
+    const parsed = parseJsonCell(value, null);
+    if (Array.isArray(parsed)) return parsed.map(item => typeof item === "string" ? item : item?.url).filter(Boolean);
+    const raw = String(value || "").trim();
+    return raw ? raw.split(/[\n;|]/).map(item => item.trim()).filter(Boolean) : fallback;
+  }
+  function mapImportRow(source) {
+    const title = String(getCell(source, ["title", "nombre", "producto", "nombre producto"])).trim();
+    const brand = String(getCell(source, ["brand", "marca"])).trim();
+    const category = String(getCell(source, ["category", "categoria", "categoría"])).trim();
+    const slug = String(getCell(source, ["slug", "identificador", "codigo", "código"])).trim();
+    const normalRaw = getCell(source, ["normal_price", "precio normal", "precio", "price"]);
+    const discountRaw = getCell(source, ["discount_price", "precio descuento", "precio rebajado"]);
+    const images = parseImagesCell(getCell(source, ["images_json", "imagenes_json", "galeria_json"]), []);
+    const image = String(getCell(source, ["image", "imagen", "portada"])).trim() || images[0] || "";
+    return {
+      slug, title, brand, category, normal_price: normalRaw === "" ? NaN : Number(normalRaw),
+      discount_price: discountRaw === "" || discountRaw === null ? null : Number(discountRaw),
+      stock: Number(getCell(source, ["stock", "inventario", "existencias"]) || 0),
+      status: normalizeName(getCell(source, ["status", "estado"])) === "inactivo" || normalizeName(getCell(source, ["status", "estado"])) === "oculto" ? "inactive" : "active",
+      badge: String(getCell(source, ["badge", "etiqueta"])).trim(), subtitle: String(getCell(source, ["subtitle", "subtitulo", "subtítulo"])).trim(),
+      description: String(getCell(source, ["description", "descripcion", "descripción"])).trim(),
+      image, images: images.length ? images : (image ? [image] : []),
+      features: parseJsonCell(getCell(source, ["features_json", "caracteristicas_json", "caracteristicas", "características"]), [])
+    };
+  }
+
+  async function importCatalog() {
+    const file = $("importFile").files?.[0];
+    if (!file) return status("importStatus", "Seleccioná primero un archivo Excel o CSV.", "error");
+    const button = $("importProductsBtn");
+    setBusy(button, true, "Importando...");
+    status("importStatus", "Leyendo archivo...");
+    let created = 0, updated = 0, skipped = 0;
+    const errors = [];
+    try {
+      const XLSX = getXlsx();
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: "array" });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "", raw: false });
+      if (!rows.length) throw new Error("El archivo no contiene filas de productos.");
+      const updateExisting = $("updateExistingImport").checked;
+      const slugsInFile = new Set();
+      for (let index = 0; index < rows.length; index += 1) {
+        const rowNumber = index + 2;
+        try {
+          const item = mapImportRow(rows[index]);
+          if (!item.title || !item.brand || !item.category) throw new Error("Completá nombre, marca y categoría.");
+          if (!Number.isFinite(item.normal_price) || item.normal_price < 0) throw new Error("Precio normal no válido.");
+          if (item.discount_price !== null && (!Number.isFinite(item.discount_price) || item.discount_price < 0 || item.discount_price >= item.normal_price)) throw new Error("Precio con descuento no válido.");
+          if (!Number.isInteger(item.stock) || item.stock < 0) throw new Error("Stock debe ser un entero igual o mayor que cero.");
+          if (!item.slug) item.slug = await getNextSlug();
+          if (!/^\d{5,18}$/.test(item.slug) || Number(item.slug) < 10001) throw new Error("El identificador debe tener al menos 5 dígitos y comenzar desde 10001.");
+          if (slugsInFile.has(item.slug)) throw new Error(`El identificador ${item.slug} se repite dentro del archivo.`);
+          slugsInFile.add(item.slug);
+          const existing = products.find(product => product.slug === item.slug);
+          if (existing && !updateExisting) { skipped += 1; continue; }
+          await getOrCreateOption("brand", item.brand);
+          await getOrCreateOption("category", item.category);
+          const productPayload = {
+            slug: item.slug, title: item.title, brand: item.brand, category: item.category,
+            normal_price: item.normal_price, discount_price: item.discount_price,
+            price: item.discount_price === null ? item.normal_price : item.discount_price,
+            stock: item.stock, status: item.status, badge: item.badge, subtitle: item.subtitle,
+            description: item.description, image: item.image, images: item.images,
+            gallery_base: `${categoryFolder(item.category)}/${item.slug}/`,
+            whatsapp_text: `Hola, quiero información del ${item.title}`,
+            features: Array.isArray(item.features) ? item.features : []
+          };
+          if (existing) {
+            const { error } = await db.from("products").update(productPayload).eq("id", existing.id);
+            if (error) throw error;
+            updated += 1;
+          } else {
+            const { error } = await db.from("products").insert(productPayload);
+            if (error) throw error;
+            created += 1;
+          }
+        } catch (error) { errors.push(`Fila ${rowNumber}: ${error.message || error}`); }
+      }
+      await loadProducts();
+      const summary = `Importación finalizada. Nuevos: ${created}. Actualizados: ${updated}. Omitidos: ${skipped}. Errores: ${errors.length}.`;
+      status("importStatus", errors.length ? `${summary} ${errors.slice(0, 5).join(" | ")}` : summary, errors.length ? "error" : "success");
+      $("importFile").value = "";
+    } catch (error) {
+      console.error(error); status("importStatus", error.message || "No se pudo importar el archivo.", "error");
+    } finally { setBusy(button, false); }
   }
 
   async function loadProducts() {
@@ -920,6 +1111,10 @@
     if (product) deleteProduct(product.id, product.title);
   });
   $("addFeatureBtn").addEventListener("click", () => $("featuresContainer").appendChild(makeFeatureRow()));
+  $("downloadTemplateBtn").addEventListener("click", downloadTemplate);
+  $("exportExcelBtn").addEventListener("click", () => { void exportCatalog("xlsx"); });
+  $("exportCsvBtn").addEventListener("click", () => { void exportCatalog("csv"); });
+  $("importProductsBtn").addEventListener("click", () => { void importCatalog(); });
 
   $("brand").addEventListener("change", () => { void handleAddOption("brand"); });
   $("category").addEventListener("change", () => {

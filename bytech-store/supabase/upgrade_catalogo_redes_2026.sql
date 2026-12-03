@@ -383,3 +383,5 @@ on storage.objects for delete to authenticated
 using (bucket_id = 'bytech-assets' and (select public.is_bytech_admin()));
 
 -- Nota: no se elimina ni recrea ningún producto, usuario, imagen o configuración.
+
+-- Esta versión no crea ni utiliza tablas de variantes.

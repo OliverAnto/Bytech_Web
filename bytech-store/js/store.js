@@ -103,12 +103,13 @@
     const currentBySlug = new Map(products.map(product => [product.slug, product]));
     cart = cart.filter(item => {
       const current = currentBySlug.get(item.slug);
-      if (!current || Number(current.stock) <= 0) return false;
+      if (!current) return false;
+      const stock = Math.max(0, Number(current.stock) || 0);
       item.name = current.title;
       item.price = currentPrice(current);
       item.image = current.image || "";
-      item.stock = Number(current.stock) || 0;
-      item.qty = Math.min(Number(item.qty) || 1, item.stock);
+      item.stock = stock;
+      item.qty = Math.min(Number(item.qty) || 1, stock);
       return item.qty > 0;
     });
     saveCart();
@@ -298,7 +299,10 @@
     const addButton = textElement("button", "add-button", stock > 0 ? "AGREGAR AL CARRITO +" : "AGOTADO");
     addButton.type = "button";
     addButton.disabled = stock <= 0;
-    addButton.addEventListener("click", event => { event.stopPropagation(); addToCart(product); });
+    addButton.addEventListener("click", event => {
+      event.stopPropagation();
+      addToCart(product);
+    });
     info.appendChild(addButton);
     const detailLink = textElement("a", "product-detail-link", "Ver detalles ↗");
     detailLink.href = detailUrl;

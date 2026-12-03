@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=20261203-catalogo-simple">
 </head>
 <body class="detail-body">
   <div class="announcement">BYTECH COSTA RICA <span>·</span> Tecnología para tu día a día</div>
@@ -25,9 +25,9 @@
       <a href="index.html#nosotros">Nosotros</a>
     </nav>
     <div class="header-actions detail-header-actions">
-      <a class="detail-cart-link" href="index.html?cart=1#catalogo" aria-label="Ver carrito">
+      <button class="detail-cart-link detail-cart-open" id="detailHeaderCartBtn" data-detail-cart-trigger type="button" aria-label="Abrir carrito">
         <span aria-hidden="true">▣</span> Carrito <span class="detail-cart-count" id="detailCartCount">0</span>
-      </a>
+      </button>
       <a class="detail-back-link" href="index.html#catalogo">← Volver a la tienda</a>
     </div>
   </header>
@@ -48,7 +48,7 @@
         <h1 id="detailTitle" class="detail-title"></h1>
         <p id="detailSubtitle" class="detail-subtitle"></p>
         <div id="detailPrice" class="detail-price-block"></div>
-        <p id="detailStock" class="detail-stock"></p>
+<p id="detailStock" class="detail-stock"></p>
         <div class="detail-divider"></div>
         <h2>Descripción</h2>
         <p id="detailDescription" class="detail-description"></p>
@@ -61,9 +61,9 @@
           <button id="detailAddToCart" class="button button-primary detail-add-cart" type="button" disabled>
             <span aria-hidden="true">＋</span> Agregar al carrito
           </button>
-          <a class="button button-outline detail-view-cart" href="index.html?cart=1#catalogo">
+          <button class="button button-outline detail-view-cart" id="detailViewCart" data-detail-cart-trigger type="button">
             Ir al carrito <span id="detailCartCountText">(0)</span>
-          </a>
+          </button>
         </div>
         <p id="detailCartFeedback" class="detail-cart-feedback" role="status" aria-live="polite"></p>
         <a id="detailWhatsapp" class="button button-whatsapp detail-whatsapp" href="#" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp ↗</a>
@@ -87,10 +87,33 @@
     <a class="footer-admin-link" href="admin.html">Administración</a>
   </footer>
 
+  <div class="cart-backdrop" id="detailCartBackdrop"></div>
+  <aside class="cart-panel" id="detailCartPanel" aria-label="Carrito de compras" aria-hidden="true">
+    <div class="cart-panel-header">
+      <div><p class="eyebrow">TU SELECCIÓN</p><h2>Mi carrito <span id="detailCartHeaderCount">(0)</span></h2></div>
+      <button class="icon-button close-cart" id="detailCloseCartBtn" type="button" aria-label="Cerrar carrito">×</button>
+    </div>
+    <div class="cart-items" id="detailCartItems"></div>
+    <div class="cart-empty" id="detailCartEmpty"><div class="empty-cart-icon">▣</div><h3>Tu carrito está vacío</h3><p>Agregá productos del catálogo para comenzar.</p><button class="button button-outline" id="detailContinueShoppingBtn" type="button">Seguir viendo</button></div>
+    <div class="cart-checkout hidden" id="detailCartCheckout">
+      <div class="cart-total-row"><span>Subtotal</span><strong id="detailCartSubtotal">₡0</strong></div>
+      <div class="cart-total-row total-row"><span>Total</span><strong id="detailCartTotal">₡0</strong></div>
+      <p class="checkout-note">El pedido se enviará por WhatsApp para confirmar disponibilidad, entrega y pago.</p>
+      <div class="buyer-fields">
+        <label>Nombre completo<input id="detailBuyerName" type="text" autocomplete="name" placeholder="Tu nombre"></label>
+        <label>Teléfono<input id="detailBuyerPhone" type="tel" autocomplete="tel" placeholder="8888-8888"></label>
+        <label>Dirección de entrega<input id="detailBuyerAddress" type="text" autocomplete="street-address" placeholder="Provincia, cantón, distrito y señas"></label>
+      </div>
+      <button class="button button-whatsapp" id="detailWhatsappCheckoutBtn" type="button">Continuar por WhatsApp</button>
+      <button class="clear-cart" id="detailClearCartBtn" type="button">Vaciar carrito</button>
+    </div>
+  </aside>
+  <div class="toast" id="detailToast" role="status" aria-live="polite"></div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/product-detail.js"></script>
+  <script src="js/product-detail.js?v=20261203-no-variants"></script>
 </body>
 </html>
