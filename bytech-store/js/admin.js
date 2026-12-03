@@ -212,6 +212,7 @@
     form.status.value = "active";
     $("formTitle").textContent = "Agregar producto";
     $("saveBtn").textContent = "Guardar producto";
+    $("cancelBtn").textContent = "Cancelar";
     $("deleteCurrentBtn").classList.add("hidden");
     $("editingBadge").classList.add("hidden");
     renderFeatures();
@@ -247,6 +248,7 @@
     $("imageFiles").value = "";
     $("formTitle").textContent = `Editando: ${product.title}`;
     $("saveBtn").textContent = "Actualizar producto";
+    $("cancelBtn").textContent = "Cancelar edición";
     $("deleteCurrentBtn").classList.remove("hidden");
     $("editingBadge").classList.remove("hidden");
     renderFeatures(product.features || []);
@@ -537,6 +539,51 @@
     }
   }
 
+  async function duplicateProduct(product) {
+    // Inicia un formulario nuevo: no debe conservar el ID del producto original.
+    await clearForm();
+
+    // Vaciar los filtros para que las opciones del producto copiado estén visibles.
+    $("brandSearch").value = "";
+    $("categorySearch").value = "";
+    populateSelect("brand", false);
+    populateSelect("category", false);
+
+    editingId = null;
+    form.title.value = `${product.title || "Producto"} (copia)`;
+    form.brand.value = brands.find(item => normalizeName(item.name) === normalizeName(product.brand))?.name || product.brand || "";
+    form.category.value = categories.find(item => normalizeName(item.name) === normalizeName(product.category))?.name || product.category || "";
+    form.normalPrice.value = product.normal_price ?? product.price ?? "";
+    form.discountPrice.value = product.discount_price ?? "";
+    form.stock.value = product.stock ?? 0;
+    form.status.value = product.status || "active";
+    form.badge.value = product.badge || "";
+    form.subtitle.value = product.subtitle || "";
+    form.description.value = product.description || "";
+    form.image.value = product.image || "";
+    // clearForm() ya asignó un identificador nuevo y disponible.
+
+    // Las imágenes existentes se reutilizan como punto de partida.
+    // Si se seleccionan fotos nuevas, estas reemplazarán la galería de la copia.
+    setExistingImagePreview(product);
+    renderFeatures(Array.isArray(product.features) ? product.features.map(feature => ({
+      title: feature.title || "",
+      text: feature.text || ""
+    })) : []);
+
+    $("formTitle").textContent = `Duplicar: ${product.title}`;
+    $("saveBtn").textContent = "Guardar como nuevo producto";
+    $("cancelBtn").textContent = "Cancelar copia";
+    $("deleteCurrentBtn").classList.add("hidden");
+    $("editingBadge").classList.add("hidden");
+    calculateDiscount();
+    updateAutoFields();
+    status("formStatus", "Copia preparada. Cambiá el nombre, color, identificador o fotografías que necesités y guardá. El producto original no se modificará.", "success");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    form.title.focus();
+    form.title.select();
+  }
+
   function renderProductList() {
     const list = $("adminProductList");
     const query = $("adminSearch").value.trim().toLocaleLowerCase("es");
@@ -574,12 +621,18 @@
       edit.type = "button";
       edit.textContent = "Editar";
       edit.addEventListener("click", () => fillForm(product));
+      const duplicate = document.createElement("button");
+      duplicate.type = "button";
+      duplicate.className = "duplicate";
+      duplicate.textContent = "Duplicar";
+      duplicate.title = `Crear una copia de ${product.title}`;
+      duplicate.addEventListener("click", () => { void duplicateProduct(product); });
       const del = document.createElement("button");
       del.type = "button";
       del.className = "delete";
       del.textContent = "Eliminar";
       del.addEventListener("click", () => deleteProduct(product.id, product.title));
-      actions.append(edit, del);
+      actions.append(edit, duplicate, del);
       row.append(info, actions);
       list.appendChild(row);
     });
@@ -853,7 +906,15 @@
   });
 
   $("productForm").addEventListener("submit", saveProduct);
-  $("cancelBtn").addEventListener("click", () => { void clearForm(); });
+  $("cancelBtn").addEventListener("click", async () => {
+    // Cancelar descarta los cambios que aún no se han guardado y vuelve
+    // al formulario vacío. No se envía ninguna actualización a Supabase.
+    const wasEditing = editingId !== null;
+    await clearForm();
+    status("formStatus", wasEditing
+      ? "Edición cancelada. El producto original no tuvo cambios."
+      : "Formulario limpiado. No se guardó ningún cambio.", "success");
+  });
   $("deleteCurrentBtn").addEventListener("click", () => {
     const product = products.find(item => item.id === editingId);
     if (product) deleteProduct(product.id, product.title);

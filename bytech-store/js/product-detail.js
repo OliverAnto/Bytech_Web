@@ -12,6 +12,7 @@
   };
   const CART_KEY = "bytech_cart_v2";
   const $ = id => document.getElementById(id);
+  let currentProduct = null;
 
   function text(id, value) { $(id).textContent = value ?? ""; }
   function readCart() {
@@ -184,6 +185,7 @@
     $("detailError").classList.remove("hidden");
   }
   function renderProduct(product) {
+    currentProduct = product;
     const images = imageList(product);
     text("detailBrand", product.brand || "BYTECH");
     text("detailCategory", categoryLabel(product.category));
@@ -205,7 +207,6 @@
       addButton.disabled = stock <= 0;
       addButton.dataset.originalLabel = stock > 0 ? "＋ Agregar al carrito" : "Producto agotado";
       addButton.textContent = addButton.dataset.originalLabel;
-      addButton.onclick = () => addCurrentProductToCart(product);
     }
     updateCartCount();
     showPrice(product);
@@ -262,6 +263,19 @@
       console.error("Error cargando detalle del producto:", error);
       setError(error.message || "No se pudo cargar el producto. Revisá la conexión e intentá nuevamente.");
     }
+  }
+
+  // Agregar al carrito no debe navegar ni volver al catálogo. La navegación
+  // queda reservada para el enlace explícito "Ver carrito".
+  const detailAddButton = $("detailAddToCart");
+  if (detailAddButton) {
+    detailAddButton.type = "button";
+    detailAddButton.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!currentProduct) return;
+      addCurrentProductToCart(currentProduct);
+    });
   }
 
   $("detailYear").textContent = String(new Date().getFullYear());

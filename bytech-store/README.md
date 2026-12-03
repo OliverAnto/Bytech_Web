@@ -9,7 +9,7 @@ Proyecto estático para Netlify + Supabase. Esta versión agrega páginas de det
 - `admin.html`: panel para productos, inventario, precios, descuentos, marcas, categorías, portada, logo y redes sociales.
 - `js/store.js`: catálogo, filtros, tarjetas, carrito y enlaces de redes sociales.
 - `js/product-detail.js`: ficha del producto, galería, descuentos y consulta por WhatsApp.
-- `js/admin.js`: gestión del catálogo, imagen de portada, descuentos, slug, marcas, categorías, logo y redes sociales.
+- `js/admin.js`: gestión del catálogo, imagen de portada, descuentos, slug, marcas, categorías, logo, redes sociales y duplicación de productos.
 - `js/branding.js`: carga del logo guardado en Supabase Storage y `store_settings`.
 - `js/config.js`: URL y clave pública de Supabase y número de WhatsApp de respaldo.
 - `supabase/schema.sql`: esquema completo para instalaciones nuevas (incluye las ampliaciones).
@@ -56,6 +56,15 @@ Ejemplo: normal ₡100.000, descuento ₡80.000, se muestra el precio anterior t
 - El valor se puede modificar; debe ser numérico, tener al menos cinco dígitos y ser igual o superior a 10001.
 - El administrador comprueba que no exista y la columna única de `products.slug` evita duplicados incluso si dos sesiones intentan guardar el mismo número.
 - Los slugs anteriores de productos existentes se conservan. Si se edita uno antiguo y no se cambia su slug, se puede guardar normalmente.
+
+### 4. Duplicar productos
+
+- Cada producto del catálogo administrativo incluye un botón **Duplicar**.
+- Al usarlo, se abre el formulario como un producto nuevo, con un identificador numérico disponible automáticamente.
+- Copia marca, categoría, precios, inventario, estado, descripción, características y galería actual.
+- El nombre se marca inicialmente con «(copia)» para identificarlo; se puede cambiar antes de guardar.
+- Se pueden seleccionar nuevas imágenes para sustituir la galería de la copia y elegir su portada sin alterar el producto original.
+- La copia se inserta como un registro nuevo; no actualiza ni elimina el producto de origen.
 
 ### 4. Marcas y categorías
 
