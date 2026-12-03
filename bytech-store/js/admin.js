@@ -226,6 +226,12 @@
 
   function fillForm(product) {
     editingId = product.id;
+    // Restablecer los filtros para que siempre estén disponibles las opciones
+    // actuales del producto al entrar en modo edición.
+    $("brandSearch").value = "";
+    $("categorySearch").value = "";
+    populateSelect("brand", false);
+    populateSelect("category", false);
     form.slug.value = product.slug || "";
     form.title.value = product.title || "";
     form.brand.value = brands.find(item => normalizeName(item.name) === normalizeName(product.brand))?.name || product.brand || "";
@@ -429,6 +435,11 @@
     }
     try {
       const option = await getOrCreateOption(kind, raw);
+      // Limpiar el filtro para que la opción recién creada (o ya existente)
+      // quede visible y pueda seleccionarse aunque no coincida con la búsqueda.
+      const search = $(kind === "brand" ? "brandSearch" : "categorySearch");
+      if (search) search.value = "";
+      populateSelect(kind, false);
       select.value = option.name;
       if (kind === "category") updateAutoFields();
       status("formStatus", `La ${label} «${option.name}» está disponible.`, "success");
@@ -449,17 +460,46 @@
     const select = $(kind);
     const current = preserveValue ? select.value : "";
     const options = kind === "brand" ? brands : categories;
+    const search = $(kind === "brand" ? "brandSearch" : "categorySearch");
+    const query = normalizeName(search?.value || "");
+    let visibleOptions = options.filter(item => !query || normalizeName(item.name).includes(query));
+
+    // No perder la selección actual cuando el filtro ya no coincide con ella.
+    // Se mantiene visible y se identifica como la opción seleccionada.
+    let currentIsOutsideFilter = false;
+    if (current && current !== ADD_NEW && !visibleOptions.some(item => item.name === current)) {
+      const selectedItem = options.find(item => normalizeName(item.name) === normalizeName(current));
+      if (selectedItem) {
+        visibleOptions = [selectedItem, ...visibleOptions];
+        currentIsOutsideFilter = Boolean(query && !normalizeName(selectedItem.name).includes(query));
+      } else {
+        visibleOptions = [{ name: current }, ...visibleOptions];
+        currentIsOutsideFilter = Boolean(query);
+      }
+    }
+
     select.replaceChildren();
     const blank = document.createElement("option");
     blank.value = "";
     blank.textContent = kind === "brand" ? "Seleccioná una marca" : "Seleccioná una categoría";
     select.appendChild(blank);
-    options.forEach(item => {
+
+    if (!visibleOptions.length) {
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.disabled = true;
+      empty.textContent = "No se encontraron coincidencias";
+      select.appendChild(empty);
+    }
+
+    visibleOptions.forEach((item, index) => {
       const option = document.createElement("option");
       option.value = item.name;
-      option.textContent = kind === "category" ? categoryOptionLabel(item.name) : item.name;
+      const label = kind === "category" ? categoryOptionLabel(item.name) : item.name;
+      option.textContent = currentIsOutsideFilter && index === 0 ? `${label} (seleccionada)` : label;
       select.appendChild(option);
     });
+
     const addOption = document.createElement("option");
     addOption.value = ADD_NEW;
     addOption.textContent = kind === "brand" ? "＋ Agregar nueva marca" : "＋ Agregar nueva categoría";
@@ -825,6 +865,8 @@
     void handleAddOption("category");
     updateAutoFields();
   });
+  $("brandSearch").addEventListener("input", () => populateSelect("brand", true));
+  $("categorySearch").addEventListener("input", () => populateSelect("category", true));
   form.slug.addEventListener("input", updateAutoFields);
   [form.normalPrice, form.discountPrice].forEach(input => input.addEventListener("input", calculateDiscount));
 

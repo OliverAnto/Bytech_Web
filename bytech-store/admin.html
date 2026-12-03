@@ -68,10 +68,10 @@
             <div class="form-grid three">
               <div class="admin-field"><label for="slug">Slug / identificador numérico</label><input id="slug" type="text" inputmode="numeric" required maxlength="18" placeholder="10001"><small class="admin-hint">Se genera automáticamente; podés modificarlo. Debe ser único y contener al menos 5 dígitos.</small></div>
               <div class="admin-field"><label for="title">Nombre del producto</label><input id="title" required maxlength="180" placeholder="KZ Acoustics Libra"></div>
-              <div class="admin-field"><label for="brand">Marca</label><select id="brand" required><option value="">Cargando marcas...</option><option value="__add_new__">＋ Agregar nueva marca</option></select></div>
+              <div class="admin-field"><label for="brand">Marca</label><input id="brandSearch" class="option-search" type="search" placeholder="⌕ Buscar entre las marcas..." autocomplete="off" aria-label="Buscar marcas"><select id="brand" required><option value="">Cargando marcas...</option><option value="__add_new__">＋ Agregar nueva marca</option></select></div>
             </div>
             <div class="form-grid three">
-              <div class="admin-field"><label for="category">Categoría</label><select id="category" required><option value="">Cargando categorías...</option><option value="__add_new__">＋ Agregar nueva categoría</option></select></div>
+              <div class="admin-field"><label for="category">Categoría</label><input id="categorySearch" class="option-search" type="search" placeholder="⌕ Buscar entre las categorías..." autocomplete="off" aria-label="Buscar categorías"><select id="category" required><option value="">Cargando categorías...</option><option value="__add_new__">＋ Agregar nueva categoría</option></select></div>
               <div class="admin-field"><label for="normalPrice">Precio normal (₡)</label><input id="normalPrice" type="number" min="0" step="1" required placeholder="100000"></div>
               <div class="admin-field"><label for="discountPrice">Precio con descuento (₡)</label><input id="discountPrice" type="number" min="0" step="1" placeholder="80000"><small class="admin-hint">Dejalo vacío si el producto no tiene descuento.</small></div>
             </div>

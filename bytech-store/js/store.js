@@ -83,6 +83,9 @@
       syncCartWithCatalog();
       populateCategories();
       renderProducts();
+      if (new URLSearchParams(window.location.search).get("cart") === "1") {
+        openCart();
+      }
       if (!products.length) {
         elements.message.textContent = "Aún no hay productos publicados. Agregalos desde el panel de administración.";
       } else {

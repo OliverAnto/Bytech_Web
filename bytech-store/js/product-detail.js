@@ -1,7 +1,6 @@
 (() => {
   "use strict";
 
-  const $ = id => document.getElementById(id);
   const currency = new Intl.NumberFormat("es-CR", { style: "currency", currency: "CRC", maximumFractionDigits: 0 });
   const config = window.BYTECH_CONFIG || {};
   const DEFAULT_SOCIALS = {
@@ -11,8 +10,71 @@
     whatsapp: "https://wa.me/50660399665",
     youtube: ""
   };
+  const CART_KEY = "bytech_cart_v2";
+  const $ = id => document.getElementById(id);
 
   function text(id, value) { $(id).textContent = value ?? ""; }
+  function readCart() {
+    try {
+      const value = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
+      return Array.isArray(value) ? value.filter(item => item && item.slug && Number(item.qty) > 0) : [];
+    } catch {
+      return [];
+    }
+  }
+  function writeCart(cart) {
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(cart));
+      window.dispatchEvent(new CustomEvent("bytech:cart-updated", { detail: { cart } }));
+      return true;
+    } catch (error) {
+      console.error("No se pudo guardar el carrito:", error);
+      return false;
+    }
+  }
+  function updateCartCount() {
+    const count = readCart().reduce((total, item) => total + Math.max(0, Number(item.qty) || 0), 0);
+    const badge = $("detailCartCount");
+    const label = $("detailCartCountText");
+    if (badge) badge.textContent = String(count);
+    if (label) label.textContent = `(${count})`;
+  }
+  function addCurrentProductToCart(product) {
+    const stock = Math.max(0, Number(product.stock) || 0);
+    if (stock <= 0) {
+      text("detailCartFeedback", "Este producto está agotado.");
+      return;
+    }
+    const cart = readCart();
+    const existing = cart.find(item => item.slug === product.slug);
+    if (existing && Number(existing.qty) >= stock) {
+      text("detailCartFeedback", "No hay más unidades disponibles en el inventario.");
+      return;
+    }
+    const price = pricing(product).current;
+    const image = imageList(product)[0] || product.image || "";
+    if (existing) {
+      existing.qty = (Number(existing.qty) || 0) + 1;
+      existing.name = product.title;
+      existing.price = price;
+      existing.image = image;
+      existing.stock = stock;
+    } else {
+      cart.push({ slug: product.slug, name: product.title, price, image, qty: 1, stock });
+    }
+    if (!writeCart(cart)) {
+      text("detailCartFeedback", "No se pudo guardar el carrito. Revisá el almacenamiento del navegador.");
+      return;
+    }
+    updateCartCount();
+    text("detailCartFeedback", "¡Producto agregado al carrito!");
+    const button = $("detailAddToCart");
+    if (button) {
+      const original = button.dataset.originalLabel || "＋ Agregar al carrito";
+      button.textContent = "✓ Agregado al carrito";
+      window.setTimeout(() => { button.textContent = original; }, 1500);
+    }
+  }
   function imageList(product) {
     const list = Array.isArray(product.images) ? product.images.filter(url => typeof url === "string" && url.trim()) : [];
     const finalList = list.length ? list : (product.image ? [product.image] : []);
@@ -138,6 +200,14 @@
     const stock = Number(product.stock) || 0;
     text("detailStock", stock > 0 ? `${stock} unidades disponibles` : "Actualmente agotado");
     $("detailStock").classList.toggle("out", stock <= 0);
+    const addButton = $("detailAddToCart");
+    if (addButton) {
+      addButton.disabled = stock <= 0;
+      addButton.dataset.originalLabel = stock > 0 ? "＋ Agregar al carrito" : "Producto agotado";
+      addButton.textContent = addButton.dataset.originalLabel;
+      addButton.onclick = () => addCurrentProductToCart(product);
+    }
+    updateCartCount();
     showPrice(product);
     setGallery(images, product.title || "Producto Bytech");
 
@@ -195,5 +265,10 @@
   }
 
   $("detailYear").textContent = String(new Date().getFullYear());
+  updateCartCount();
+  window.addEventListener("storage", event => {
+    if (event.key === CART_KEY) updateCartCount();
+  });
+  window.addEventListener("bytech:cart-updated", updateCartCount);
   init();
 })();

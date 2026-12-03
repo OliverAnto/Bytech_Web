@@ -37,6 +37,7 @@ Para una instalación completamente nueva, ejecutá `supabase/schema.sql` en lug
 - Al hacer clic o tocar una tarjeta se abre `producto.html?slug=IDENTIFICADOR`.
 - La ficha muestra nombre, descripción, marca, categoría, identificador, stock, características, fotografías y precio.
 - Las miniaturas permiten elegir la fotografía que se quiere ver.
+- El botón «Agregar al carrito» funciona directamente desde la ficha, actualiza el contador y guarda en la misma clave local que usa el carrito principal (`bytech_cart_v2`). El enlace «Ver carrito» vuelve al catálogo y abre el carrito automáticamente.
 - El botón de WhatsApp prepara una consulta con el nombre, identificador y precio vigente.
 
 ### 2. Precio normal y descuento

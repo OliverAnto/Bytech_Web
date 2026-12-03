@@ -24,7 +24,12 @@
       <a class="active" href="index.html#catalogo">Tienda</a>
       <a href="index.html#nosotros">Nosotros</a>
     </nav>
-    <div class="header-actions"><a class="detail-back-link" href="index.html#catalogo">← Volver a la tienda</a></div>
+    <div class="header-actions detail-header-actions">
+      <a class="detail-cart-link" href="index.html?cart=1#catalogo" aria-label="Ver carrito">
+        <span aria-hidden="true">▣</span> Carrito <span class="detail-cart-count" id="detailCartCount">0</span>
+      </a>
+      <a class="detail-back-link" href="index.html#catalogo">← Volver a la tienda</a>
+    </div>
   </header>
 
   <main class="product-detail-shell">
@@ -52,6 +57,15 @@
           <ul id="detailFeatures" class="detail-features"></ul>
         </section>
         <p id="detailIdentifier" class="detail-identifier"></p>
+        <div class="detail-purchase-actions">
+          <button id="detailAddToCart" class="button button-primary detail-add-cart" type="button" disabled>
+            <span aria-hidden="true">＋</span> Agregar al carrito
+          </button>
+          <a class="button button-outline detail-view-cart" href="index.html?cart=1#catalogo">
+            Ver carrito <span id="detailCartCountText">(0)</span>
+          </a>
+        </div>
+        <p id="detailCartFeedback" class="detail-cart-feedback" role="status" aria-live="polite"></p>
         <a id="detailWhatsapp" class="button button-whatsapp detail-whatsapp" href="#" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp ↗</a>
       </section>
     </article>
