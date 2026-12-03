@@ -66,30 +66,35 @@
           <div class="admin-section-header"><h2 id="formTitle">Agregar producto</h2><span id="editingBadge" class="product-badge hidden">EDITANDO</span></div>
           <form id="productForm" class="admin-form">
             <div class="form-grid three">
-              <div class="admin-field"><label for="slug">Slug / identificador</label><input id="slug" required maxlength="100" placeholder="kz-libra"></div>
+              <div class="admin-field"><label for="slug">Slug / identificador numérico</label><input id="slug" type="text" inputmode="numeric" required maxlength="18" placeholder="10001"><small class="admin-hint">Se genera automáticamente; podés modificarlo. Debe ser único y contener al menos 5 dígitos.</small></div>
               <div class="admin-field"><label for="title">Nombre del producto</label><input id="title" required maxlength="180" placeholder="KZ Acoustics Libra"></div>
-              <div class="admin-field"><label for="brand">Marca</label><input id="brand" required maxlength="100" placeholder="KZ Acoustics"></div>
+              <div class="admin-field"><label for="brand">Marca</label><input id="brandSearch" class="option-search" type="search" placeholder="⌕ Buscar entre las marcas..." autocomplete="off" aria-label="Buscar marcas"><select id="brand" required><option value="">Cargando marcas...</option><option value="__add_new__">＋ Agregar nueva marca</option></select></div>
             </div>
             <div class="form-grid three">
-              <div class="admin-field"><label for="category">Categoría</label><select id="category" required><option value="audifonos">Audífonos</option><option value="mouse">Mouse</option><option value="teclados">Teclados</option><option value="mandos">Mandos</option></select></div>
-              <div class="admin-field"><label for="price">Precio (₡)</label><input id="price" type="number" min="0" step="1" required placeholder="19000"></div>
+              <div class="admin-field"><label for="category">Categoría</label><input id="categorySearch" class="option-search" type="search" placeholder="⌕ Buscar entre las categorías..." autocomplete="off" aria-label="Buscar categorías"><select id="category" required><option value="">Cargando categorías...</option><option value="__add_new__">＋ Agregar nueva categoría</option></select></div>
+              <div class="admin-field"><label for="normalPrice">Precio normal (₡)</label><input id="normalPrice" type="number" min="0" step="1" required placeholder="100000"></div>
+              <div class="admin-field"><label for="discountPrice">Precio con descuento (₡)</label><input id="discountPrice" type="number" min="0" step="1" placeholder="80000"><small class="admin-hint">Dejalo vacío si el producto no tiene descuento.</small></div>
+            </div>
+            <div class="form-grid three">
               <div class="admin-field"><label for="stock">Stock</label><input id="stock" type="number" min="0" step="1" required placeholder="5"></div>
-            </div>
-            <div class="form-grid three">
+              <div class="admin-field"><label>Descuento calculado</label><div id="discountPreview" class="discount-preview">Sin descuento</div></div>
               <div class="admin-field"><label for="status">Estado</label><select id="status"><option value="active">Publicado</option><option value="inactive">Oculto</option></select></div>
+            </div>
+            <div class="form-grid two">
               <div class="admin-field"><label for="badge">Etiqueta (opcional)</label><input id="badge" maxlength="50" placeholder="Nuevo / Más vendido"></div>
               <div class="admin-field"><label for="subtitle">Subtítulo</label><input id="subtitle" maxlength="180" placeholder="Audio de alta resolución"></div>
             </div>
             <div class="admin-field"><label for="description">Descripción</label><textarea id="description" placeholder="Descripción y detalles del producto"></textarea></div>
             <div class="form-grid">
-              <div class="admin-field"><label for="imageFiles">Seleccionar imágenes del producto</label><input id="imageFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple><p class="admin-hint">Podés elegir varias imágenes. La primera será la portada. Máximo 8 imágenes de 8 MB cada una.</p></div>
+              <div class="admin-field"><label for="imageFiles">Seleccionar imágenes del producto</label><input id="imageFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple><p class="admin-hint">Podés elegir hasta 8 imágenes (PNG, JPG o WebP, máximo 8 MB cada una). Después elegí cuál será la portada.</p></div>
               <div class="admin-field"><label for="image">O pegar URL de imagen</label><input id="image" placeholder="https://... (opcional)"><label for="galleryBase" style="margin-top:6px">Carpeta de galería</label><input id="galleryBase" placeholder="Se genera automáticamente" readonly></div>
             </div>
             <div id="productImagePreview" class="image-preview-grid" aria-live="polite"><p class="admin-hint">Las imágenes seleccionadas aparecerán aquí.</p></div>
+            <p class="admin-hint">Usá el botón «Elegir portada» de cualquier miniatura para definir qué foto se mostrará primero en el catálogo y en el detalle.</p>
             <div class="admin-field"><label>Características (features)</label><div id="featuresContainer" class="feature-list"></div><div><button id="addFeatureBtn" class="admin-button" type="button">+ Agregar característica</button></div><p class="admin-hint">Cada característica tiene un título y un texto corto. Se conserva como una lista JSON en Supabase.</p></div>
             <div class="admin-actions">
               <button class="admin-button primary" id="saveBtn" type="submit">Guardar producto</button>
-              <button class="admin-button" id="cancelBtn" type="button">Limpiar formulario</button>
+              <button class="admin-button" id="cancelBtn" type="button">Cancelar</button>
               <button class="admin-button danger hidden" id="deleteCurrentBtn" type="button">Eliminar</button>
             </div>
             <p id="formStatus" class="admin-status" role="status"></p>
@@ -113,10 +118,24 @@
             </form>
           </section>
           <section class="admin-card">
+            <div class="admin-section-header"><h2>Redes sociales</h2></div>
+            <p class="admin-hint">Configurá los enlaces que se mostrarán en el pie de página de la tienda.</p>
+            <form id="socialForm" class="admin-form">
+              <div class="admin-field"><label for="socialFacebook">Facebook</label><input id="socialFacebook" type="url" placeholder="https://facebook.com/tu-marca"></div>
+              <div class="admin-field"><label for="socialInstagram">Instagram</label><input id="socialInstagram" type="url" placeholder="https://instagram.com/tu-marca"></div>
+              <div class="admin-field"><label for="socialTikTok">TikTok</label><input id="socialTikTok" type="url" placeholder="https://tiktok.com/@tu-marca"></div>
+              <div class="admin-field"><label for="socialWhatsapp">WhatsApp</label><input id="socialWhatsapp" type="url" placeholder="https://wa.me/506..." required></div>
+              <div class="admin-field"><label for="socialYoutube">YouTube (opcional)</label><input id="socialYoutube" type="url" placeholder="https://youtube.com/@tu-marca"></div>
+              <button class="admin-button primary" id="saveSocialBtn" type="submit">Guardar redes sociales</button>
+              <p id="socialStatus" class="admin-status" role="status"></p>
+            </form>
+          </section>
+          <section class="admin-card">
             <h2>Información importante</h2>
             <p class="admin-hint">Los productos activos se muestran automáticamente en la tienda. Los productos ocultos permanecen guardados en Supabase, pero no aparecen al público.</p>
             <p class="admin-hint">El stock se administra manualmente. Como el checkout se realiza por WhatsApp y no se registra una orden en la web, el inventario no se descuenta automáticamente.</p>
-            <p class="admin-hint">Las imágenes seleccionadas se suben a Supabase Storage y quedan asociadas al producto. La primera imagen se muestra como portada y las demás se pueden recorrer desde la tienda.</p>
+            <p class="admin-hint">Las imágenes seleccionadas se suben a Supabase Storage y quedan asociadas al producto. La imagen marcada como portada se utiliza en el catálogo y las restantes aparecen en la galería.</p>
+            <p class="admin-hint">El descuento se calcula con base en el precio normal y el precio rebajado. El porcentaje no se digita manualmente.</p>
           </section>
         </aside>
       </div>

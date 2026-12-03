@@ -8,15 +8,26 @@
   const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
   const MAX_LOGO_SIZE = 5 * 1024 * 1024;
   const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+  const ADD_NEW = "__add_new__";
+
+  const DEFAULT_SOCIALS = {
+    facebook: "https://www.facebook.com/share/1Cvpdcpwd8/",
+    instagram: "https://www.instagram.com/bytech.cr?jplx=MTRweW5mdjZtcWw5aA==",
+    tiktok: "https://www.tiktok.com/@bytech.cr?_r=1&_t=ZS-9BvOwPxh1ko",
+    whatsapp: "https://wa.me/50660399665",
+    youtube: ""
+  };
 
   let db;
-  let session = null;
   let products = [];
+  let brands = [];
+  let categories = [];
   let editingId = null;
+  let previewItems = [];
   let previewObjectUrls = [];
   let logoObjectUrl = "";
 
-  const fields = ["slug", "title", "brand", "category", "price", "stock", "status", "badge", "subtitle", "description", "image", "galleryBase"];
+  const fields = ["slug", "title", "brand", "category", "normalPrice", "discountPrice", "stock", "status", "badge", "subtitle", "description", "image", "galleryBase"];
   const form = Object.fromEntries(fields.map(id => [id, $(id)]));
 
   function status(target, message, type = "") {
@@ -27,6 +38,7 @@
   }
 
   function setBusy(button, busy, text) {
+    if (!button) return;
     if (busy) {
       if (!button.dataset.originalText) button.dataset.originalText = button.textContent;
       button.disabled = true;
@@ -38,14 +50,42 @@
     }
   }
 
+  function normalizeName(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("es")
+      .replace(/[^a-z0-9]+/g, "");
+  }
+
   function categoryFolder(category) {
-    return ({ audifonos: "aud", mouse: "mouse", teclados: "teclado", mandos: "mandos" })[category] || category || "";
+    return normalizeName(category) || "productos";
   }
 
   function updateAutoFields() {
-    const slug = form.slug.value.trim().toLowerCase().replace(/\s+/g, "-");
+    const slug = form.slug.value.trim();
     const folder = categoryFolder(form.category.value);
     form.galleryBase.value = slug ? `${folder}/${slug}/` : "";
+  }
+
+  function calculateDiscount() {
+    const normal = Number(form.normalPrice.value);
+    const discountValue = form.discountPrice.value.trim();
+    const preview = $("discountPreview");
+    if (!discountValue) {
+      preview.textContent = "Sin descuento";
+      preview.classList.remove("has-discount");
+      return;
+    }
+    const discounted = Number(discountValue);
+    if (!Number.isFinite(normal) || normal <= 0 || !Number.isFinite(discounted) || discounted < 0 || discounted >= normal) {
+      preview.textContent = "El precio rebajado debe ser menor al normal";
+      preview.classList.remove("has-discount");
+      return;
+    }
+    const percent = Math.round(((normal - discounted) / normal) * 100);
+    preview.textContent = `${percent}% de descuento`;
+    preview.classList.add("has-discount");
   }
 
   function makeFeatureRow(title = "", text = "") {
@@ -92,110 +132,189 @@
   function clearImagePreview() {
     previewObjectUrls.forEach(url => URL.revokeObjectURL(url));
     previewObjectUrls = [];
+    previewItems = [];
   }
 
-  function renderImagePreview(items = []) {
+  function renderImagePreview() {
     const container = $("productImagePreview");
-    clearImagePreview();
     container.replaceChildren();
-    if (!items.length) {
+    if (!previewItems.length) {
       const hint = document.createElement("p");
       hint.className = "admin-hint";
       hint.textContent = "Las imágenes seleccionadas aparecerán aquí.";
       container.appendChild(hint);
       return;
     }
-    items.forEach((item, index) => {
+
+    previewItems.forEach((item, index) => {
       const card = document.createElement("div");
-      card.className = "image-preview-item";
+      card.className = `image-preview-item${index === 0 ? " is-cover" : ""}`;
       const img = document.createElement("img");
       img.alt = item.name || `Imagen ${index + 1}`;
       img.src = item.url;
-      if (item.local) previewObjectUrls.push(item.url);
-      const name = document.createElement("span");
-      name.textContent = item.name || `Imagen ${index + 1}`;
       const label = document.createElement("span");
       label.className = "cover-label";
-      label.textContent = index === 0 ? "Portada" : "Galería";
-      card.append(img, label, name);
+      label.textContent = index === 0 ? "Portada seleccionada" : `Imagen ${index + 1}`;
+      const name = document.createElement("span");
+      name.textContent = item.name || `Imagen ${index + 1}`;
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.className = "choose-cover-button";
+      choose.textContent = index === 0 ? "✓ Portada" : "Elegir portada";
+      choose.disabled = index === 0;
+      choose.addEventListener("click", () => {
+        const [selected] = previewItems.splice(index, 1);
+        previewItems.unshift(selected);
+        renderImagePreview();
+      });
+      card.append(img, label, name, choose);
       container.appendChild(card);
     });
   }
 
-  function showExistingProductImages(product) {
-    const images = normalizedProductImages(product);
-    renderImagePreview(images.map((url, index) => ({ url, name: `Imagen ${index + 1}` })));
+  function setExistingImagePreview(product) {
+    clearImagePreview();
+    previewItems = normalizedProductImages(product).map((url, index) => ({
+      url,
+      name: `Imagen ${index + 1}`,
+      local: false
+    }));
+    renderImagePreview();
   }
 
-  function clearForm() {
+  function setFileImagePreview(files) {
+    clearImagePreview();
+    previewItems = files.map(file => {
+      const url = URL.createObjectURL(file);
+      previewObjectUrls.push(url);
+      return { url, name: file.name, file, local: true };
+    });
+    renderImagePreview();
+  }
+
+  async function getNextSlug() {
+    try {
+      const { data, error } = await db.rpc("next_product_slug");
+      if (error) throw error;
+      return String(data);
+    } catch (error) {
+      console.warn("No se pudo consultar la secuencia de identificadores; usando cálculo local.", error.message || error);
+      const numeric = products.map(product => Number(product.slug)).filter(value => Number.isSafeInteger(value) && value >= 10000);
+      return String(Math.max(10000, ...numeric) + 1);
+    }
+  }
+
+  async function clearForm() {
     editingId = null;
+    clearImagePreview();
     $("productForm").reset();
     $("imageFiles").value = "";
     form.status.value = "active";
-    form.category.value = "audifonos";
     $("formTitle").textContent = "Agregar producto";
     $("saveBtn").textContent = "Guardar producto";
+    $("cancelBtn").textContent = "Cancelar";
     $("deleteCurrentBtn").classList.add("hidden");
     $("editingBadge").classList.add("hidden");
     renderFeatures();
     renderImagePreview();
-    updateAutoFields();
+    form.image.value = "";
+    calculateDiscount();
     status("formStatus", "");
+    await populateSelects();
+    if (db) form.slug.value = await getNextSlug();
+    updateAutoFields();
   }
 
   function fillForm(product) {
     editingId = product.id;
-    fields.forEach(key => {
-      const dbKey = key === "galleryBase" ? "gallery_base" : key;
-      form[key].value = product[dbKey] ?? (key === "status" ? "active" : "");
-    });
+    // Restablecer los filtros para que siempre estén disponibles las opciones
+    // actuales del producto al entrar en modo edición.
+    $("brandSearch").value = "";
+    $("categorySearch").value = "";
+    populateSelect("brand", false);
+    populateSelect("category", false);
+    form.slug.value = product.slug || "";
+    form.title.value = product.title || "";
+    form.brand.value = brands.find(item => normalizeName(item.name) === normalizeName(product.brand))?.name || product.brand || "";
+    form.category.value = categories.find(item => normalizeName(item.name) === normalizeName(product.category))?.name || product.category || "";
+    form.normalPrice.value = product.normal_price ?? product.price ?? "";
+    form.discountPrice.value = product.discount_price ?? "";
+    form.stock.value = product.stock ?? 0;
+    form.status.value = product.status || "active";
+    form.badge.value = product.badge || "";
+    form.subtitle.value = product.subtitle || "";
+    form.description.value = product.description || "";
+    form.image.value = product.image || "";
     $("imageFiles").value = "";
     $("formTitle").textContent = `Editando: ${product.title}`;
     $("saveBtn").textContent = "Actualizar producto";
+    $("cancelBtn").textContent = "Cancelar edición";
     $("deleteCurrentBtn").classList.remove("hidden");
     $("editingBadge").classList.remove("hidden");
     renderFeatures(product.features || []);
-    showExistingProductImages(product);
-    status("formStatus", "Podés conservar las imágenes actuales o seleccionar otras para reemplazarlas.");
+    setExistingImagePreview(product);
+    calculateDiscount();
+    updateAutoFields();
+    status("formStatus", "Podés conservar las imágenes actuales o elegir otra portada. Si seleccionás archivos nuevos, reemplazarán la galería actual.");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function buildProductPayload() {
-    const slug = form.slug.value.trim().toLowerCase().replace(/\s+/g, "-");
+    const normalPrice = Number(form.normalPrice.value);
+    const discountInput = form.discountPrice.value.trim();
+    const discountPrice = discountInput === "" ? null : Number(discountInput);
+    const effectivePrice = discountPrice === null ? normalPrice : discountPrice;
+    const slug = form.slug.value.trim();
     const title = form.title.value.trim();
-    const folder = categoryFolder(form.category.value);
-    const image = form.image.value.trim();
+    const previewUrls = previewItems.map(item => item.url).filter(Boolean);
+    const imageUrl = previewUrls[0] || form.image.value.trim();
     return {
       slug,
       title,
       brand: form.brand.value.trim(),
-      category: form.category.value,
-      price: Number(form.price.value),
+      category: form.category.value.trim(),
+      normal_price: normalPrice,
+      discount_price: discountPrice,
+      price: effectivePrice,
       stock: Number(form.stock.value),
       status: form.status.value,
       badge: form.badge.value.trim(),
       subtitle: form.subtitle.value.trim(),
       description: form.description.value.trim(),
-      image,
-      gallery_base: slug ? `${folder}/${slug}/` : "",
+      image: imageUrl,
+      images: previewUrls.length ? previewUrls : (imageUrl ? [imageUrl] : []),
+      gallery_base: slug ? `${categoryFolder(form.category.value)}/${slug}/` : "",
       whatsapp_text: title ? `Hola, quiero información del ${title}` : "",
       features: getFeatures()
     };
   }
 
-  function validateProduct(payload, files) {
+  function validateProduct(payload, files, previous = null) {
     if (!payload.slug || !payload.title || !payload.brand || !payload.category) {
-      return "Completá slug, nombre, marca y categoría.";
+      return "Completá identificador, nombre, marca y categoría.";
     }
-    if (!Number.isFinite(payload.price) || payload.price < 0) return "Ingresá un precio válido.";
+    if (!(previous && payload.slug === previous.slug) && (!/^\d{5,18}$/.test(payload.slug) || Number(payload.slug) < 10001)) {
+      return "El identificador debe contener entre 5 y 18 dígitos y comenzar desde 10001.";
+    }
+    if (!Number.isFinite(payload.normal_price) || payload.normal_price < 0) return "Ingresá un precio normal válido.";
+    if (payload.discount_price !== null && (!Number.isFinite(payload.discount_price) || payload.discount_price < 0 || payload.discount_price >= payload.normal_price)) {
+      return "El precio con descuento debe ser menor que el precio normal.";
+    }
     if (!Number.isInteger(payload.stock) || payload.stock < 0) return "El stock debe ser un número entero igual o mayor que cero.";
-    if (!/^[a-z0-9-]+$/.test(payload.slug)) return "El slug solo puede contener minúsculas, números y guiones.";
     if (files.length > MAX_PRODUCT_IMAGES) return `Podés seleccionar hasta ${MAX_PRODUCT_IMAGES} imágenes por producto.`;
     for (const file of files) {
       if (!IMAGE_TYPES.includes(file.type)) return `El archivo ${file.name} no es PNG, JPG o WebP.`;
       if (file.size > MAX_IMAGE_SIZE) return `La imagen ${file.name} supera los 8 MB.`;
     }
     return "";
+  }
+
+  async function validateUniqueSlug(slug) {
+    const localDuplicate = products.some(product => product.slug === slug && product.id !== editingId);
+    if (localDuplicate) return false;
+    const { data, error } = await db.from("products").select("id").eq("slug", slug).maybeSingle();
+    if (error && error.code !== "PGRST116") throw error;
+    return !data || data.id === editingId;
   }
 
   function safeFileName(name) {
@@ -206,12 +325,12 @@
       .toLowerCase() || "imagen";
   }
 
-  async function uploadProductImages(files, slug) {
+  async function uploadProductImages(items, slug) {
     const urls = [];
     const stamp = Date.now();
-    for (let index = 0; index < files.length; index += 1) {
-      const file = files[index];
-      status("formStatus", `Subiendo imagen ${index + 1} de ${files.length}...`);
+    for (let index = 0; index < items.length; index += 1) {
+      const file = items[index].file;
+      status("formStatus", `Subiendo imagen ${index + 1} de ${items.length}...`);
       const path = `products/${slug}/${stamp}-${index + 1}-${safeFileName(file.name)}`;
       const { error } = await db.storage.from(BUCKET).upload(path, file, {
         cacheControl: "3600",
@@ -229,49 +348,182 @@
   async function saveProduct(event) {
     event.preventDefault();
     const payload = buildProductPayload();
-    const files = [...$("imageFiles").files];
-    const problem = validateProduct(payload, files);
-    if (problem) return status("formStatus", problem, "error");
-
+    const fileItems = previewItems.filter(item => item.local && item.file);
     const previous = editingId ? products.find(item => item.id === editingId) : null;
+    const problem = validateProduct(payload, fileItems.map(item => item.file), previous);
+    if (problem) return status("formStatus", problem, "error");
     const button = $("saveBtn");
     setBusy(button, true, "Guardando...");
-    status("formStatus", "Preparando producto...");
+    status("formStatus", "Comprobando identificador...");
 
     try {
-      if (files.length) {
-        const uploadedUrls = await uploadProductImages(files, payload.slug);
+      if (!(await validateUniqueSlug(payload.slug))) {
+        throw new Error("Ese identificador ya existe. Elegí otro número.");
+      }
+
+      if (fileItems.length) {
+        const uploadedUrls = await uploadProductImages(fileItems, payload.slug);
         payload.images = uploadedUrls;
-        payload.image = uploadedUrls[0];
-      } else if (previous) {
-        const existingImages = normalizedProductImages(previous);
-        if (payload.image && payload.image !== (previous.image || "")) {
-          payload.images = [payload.image];
-        } else {
-          payload.images = existingImages;
-          payload.image = previous.image || existingImages[0] || "";
-        }
+        payload.image = uploadedUrls[0] || "";
+      } else if (previewItems.length) {
+        const imageUrls = previewItems.map(item => item.url).filter(Boolean);
+        payload.images = imageUrls;
+        payload.image = imageUrls[0] || "";
+      } else if (previous && !payload.image) {
+        payload.images = normalizedProductImages(previous);
+        payload.image = payload.images[0] || "";
       } else {
         payload.images = payload.image ? [payload.image] : [];
       }
 
       status("formStatus", "Guardando producto en Supabase...");
-      let result;
-      if (editingId) {
-        result = await db.from("products").update(payload).eq("id", editingId).select().single();
-      } else {
-        result = await db.from("products").insert(payload).select().single();
-      }
+      const result = editingId
+        ? await db.from("products").update(payload).eq("id", editingId).select().single()
+        : await db.from("products").insert(payload).select().single();
       if (result.error) throw result.error;
       await loadProducts();
-      clearForm();
+      await clearForm();
       status("formStatus", "Producto guardado correctamente.", "success");
     } catch (error) {
       console.error(error);
-      status("formStatus", error.message || "No se pudo guardar el producto.", "error");
+      const message = error.code === "23505" ? "Ese identificador ya existe. Elegí otro número." : (error.message || "No se pudo guardar el producto.");
+      status("formStatus", message, "error");
     } finally {
       setBusy(button, false);
     }
+  }
+
+  async function getOrCreateOption(kind, rawName) {
+    const table = kind === "brand" ? "brands" : "categories";
+    const collection = kind === "brand" ? brands : categories;
+    const name = String(rawName || "").trim().replace(/\s+/g, " ");
+    const normalizedKey = normalizeName(name);
+    if (!name || !normalizedKey) throw new Error("El nombre no puede estar vacío.");
+
+    const existing = collection.find(item => item.normalized_key === normalizedKey || normalizeName(item.name) === normalizedKey);
+    if (existing) return existing;
+
+    const { data, error } = await db.from(table)
+      .insert({ name, normalized_key: normalizedKey })
+      .select("id,name,normalized_key")
+      .single();
+
+    if (error) {
+      if (error.code === "23505") {
+        const { data: found, error: findError } = await db.from(table)
+          .select("id,name,normalized_key")
+          .eq("normalized_key", normalizedKey)
+          .maybeSingle();
+        if (findError) throw findError;
+        if (found) return found;
+      }
+      throw error;
+    }
+    collection.push(data);
+    collection.sort((a, b) => a.name.localeCompare(b.name, "es"));
+    populateSelect(kind);
+    return data;
+  }
+
+  async function handleAddOption(kind) {
+    const select = $(kind);
+    if (select.value !== ADD_NEW) return;
+    const label = kind === "brand" ? "marca" : "categoría";
+    const raw = window.prompt(`Escribí el nombre de la nueva ${label}:`);
+    if (raw === null) {
+      select.value = "";
+      if (kind === "category") updateAutoFields();
+      return;
+    }
+    try {
+      const option = await getOrCreateOption(kind, raw);
+      // Limpiar el filtro para que la opción recién creada (o ya existente)
+      // quede visible y pueda seleccionarse aunque no coincida con la búsqueda.
+      const search = $(kind === "brand" ? "brandSearch" : "categorySearch");
+      if (search) search.value = "";
+      populateSelect(kind, false);
+      select.value = option.name;
+      if (kind === "category") updateAutoFields();
+      status("formStatus", `La ${label} «${option.name}» está disponible.`, "success");
+    } catch (error) {
+      console.error(error);
+      status("formStatus", error.message || `No se pudo agregar la ${label}.`, "error");
+      select.value = "";
+      if (kind === "category") updateAutoFields();
+    }
+  }
+
+  function categoryOptionLabel(value) {
+    const labels = { audifonos: "Audífonos", mouse: "Mouse", teclados: "Teclados", mandos: "Mandos" };
+    return labels[String(value).toLowerCase()] || String(value);
+  }
+
+  function populateSelect(kind, preserveValue = true) {
+    const select = $(kind);
+    const current = preserveValue ? select.value : "";
+    const options = kind === "brand" ? brands : categories;
+    const search = $(kind === "brand" ? "brandSearch" : "categorySearch");
+    const query = normalizeName(search?.value || "");
+    let visibleOptions = options.filter(item => !query || normalizeName(item.name).includes(query));
+
+    // No perder la selección actual cuando el filtro ya no coincide con ella.
+    // Se mantiene visible y se identifica como la opción seleccionada.
+    let currentIsOutsideFilter = false;
+    if (current && current !== ADD_NEW && !visibleOptions.some(item => item.name === current)) {
+      const selectedItem = options.find(item => normalizeName(item.name) === normalizeName(current));
+      if (selectedItem) {
+        visibleOptions = [selectedItem, ...visibleOptions];
+        currentIsOutsideFilter = Boolean(query && !normalizeName(selectedItem.name).includes(query));
+      } else {
+        visibleOptions = [{ name: current }, ...visibleOptions];
+        currentIsOutsideFilter = Boolean(query);
+      }
+    }
+
+    select.replaceChildren();
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = kind === "brand" ? "Seleccioná una marca" : "Seleccioná una categoría";
+    select.appendChild(blank);
+
+    if (!visibleOptions.length) {
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.disabled = true;
+      empty.textContent = "No se encontraron coincidencias";
+      select.appendChild(empty);
+    }
+
+    visibleOptions.forEach((item, index) => {
+      const option = document.createElement("option");
+      option.value = item.name;
+      const label = kind === "category" ? categoryOptionLabel(item.name) : item.name;
+      option.textContent = currentIsOutsideFilter && index === 0 ? `${label} (seleccionada)` : label;
+      select.appendChild(option);
+    });
+
+    const addOption = document.createElement("option");
+    addOption.value = ADD_NEW;
+    addOption.textContent = kind === "brand" ? "＋ Agregar nueva marca" : "＋ Agregar nueva categoría";
+    select.appendChild(addOption);
+    if (current && [...select.options].some(option => option.value === current)) select.value = current;
+  }
+
+  async function populateSelects() {
+    populateSelect("brand");
+    populateSelect("category");
+  }
+
+  async function loadCatalogOptions() {
+    const [brandResult, categoryResult] = await Promise.all([
+      db.from("brands").select("id,name,normalized_key").order("name", { ascending: true }),
+      db.from("categories").select("id,name,normalized_key").order("name", { ascending: true })
+    ]);
+    if (brandResult.error) throw brandResult.error;
+    if (categoryResult.error) throw categoryResult.error;
+    brands = brandResult.data || [];
+    categories = categoryResult.data || [];
+    await populateSelects();
   }
 
   async function deleteProduct(id, title) {
@@ -279,12 +531,57 @@
     try {
       const { error } = await db.from("products").delete().eq("id", id);
       if (error) throw error;
-      if (editingId === id) clearForm();
+      if (editingId === id) await clearForm();
       await loadProducts();
       status("formStatus", "Producto eliminado.", "success");
     } catch (error) {
       status("formStatus", error.message || "No se pudo eliminar el producto.", "error");
     }
+  }
+
+  async function duplicateProduct(product) {
+    // Inicia un formulario nuevo: no debe conservar el ID del producto original.
+    await clearForm();
+
+    // Vaciar los filtros para que las opciones del producto copiado estén visibles.
+    $("brandSearch").value = "";
+    $("categorySearch").value = "";
+    populateSelect("brand", false);
+    populateSelect("category", false);
+
+    editingId = null;
+    form.title.value = `${product.title || "Producto"} (copia)`;
+    form.brand.value = brands.find(item => normalizeName(item.name) === normalizeName(product.brand))?.name || product.brand || "";
+    form.category.value = categories.find(item => normalizeName(item.name) === normalizeName(product.category))?.name || product.category || "";
+    form.normalPrice.value = product.normal_price ?? product.price ?? "";
+    form.discountPrice.value = product.discount_price ?? "";
+    form.stock.value = product.stock ?? 0;
+    form.status.value = product.status || "active";
+    form.badge.value = product.badge || "";
+    form.subtitle.value = product.subtitle || "";
+    form.description.value = product.description || "";
+    form.image.value = product.image || "";
+    // clearForm() ya asignó un identificador nuevo y disponible.
+
+    // Las imágenes existentes se reutilizan como punto de partida.
+    // Si se seleccionan fotos nuevas, estas reemplazarán la galería de la copia.
+    setExistingImagePreview(product);
+    renderFeatures(Array.isArray(product.features) ? product.features.map(feature => ({
+      title: feature.title || "",
+      text: feature.text || ""
+    })) : []);
+
+    $("formTitle").textContent = `Duplicar: ${product.title}`;
+    $("saveBtn").textContent = "Guardar como nuevo producto";
+    $("cancelBtn").textContent = "Cancelar copia";
+    $("deleteCurrentBtn").classList.add("hidden");
+    $("editingBadge").classList.add("hidden");
+    calculateDiscount();
+    updateAutoFields();
+    status("formStatus", "Copia preparada. Cambiá el nombre, color, identificador o fotografías que necesités y guardá. El producto original no se modificará.", "success");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    form.title.focus();
+    form.title.select();
   }
 
   function renderProductList() {
@@ -311,7 +608,12 @@
       const name = document.createElement("strong");
       name.textContent = product.title;
       const meta = document.createElement("small");
-      meta.textContent = `${product.slug} · ${product.brand} · ${currency.format(Number(product.price) || 0)} · Stock: ${product.stock} · ${product.status === "active" ? "Publicado" : "Oculto"}`;
+      const normal = Number(product.normal_price ?? product.price) || 0;
+      const discounted = product.discount_price === null || product.discount_price === undefined ? null : Number(product.discount_price);
+      const priceText = discounted !== null && discounted < normal
+        ? `${currency.format(normal)} → ${currency.format(discounted)} (${Number(product.discount_percentage) || Math.round((normal - discounted) / normal * 100)}% OFF)`
+        : currency.format(normal);
+      meta.textContent = `${product.slug} · ${product.brand} · ${priceText} · Stock: ${product.stock} · ${product.status === "active" ? "Publicado" : "Oculto"}`;
       info.append(name, meta);
       const actions = document.createElement("div");
       actions.className = "admin-product-actions";
@@ -319,12 +621,18 @@
       edit.type = "button";
       edit.textContent = "Editar";
       edit.addEventListener("click", () => fillForm(product));
+      const duplicate = document.createElement("button");
+      duplicate.type = "button";
+      duplicate.className = "duplicate";
+      duplicate.textContent = "Duplicar";
+      duplicate.title = `Crear una copia de ${product.title}`;
+      duplicate.addEventListener("click", () => { void duplicateProduct(product); });
       const del = document.createElement("button");
       del.type = "button";
       del.className = "delete";
       del.textContent = "Eliminar";
       del.addEventListener("click", () => deleteProduct(product.id, product.title));
-      actions.append(edit, del);
+      actions.append(edit, duplicate, del);
       row.append(info, actions);
       list.appendChild(row);
     });
@@ -332,7 +640,7 @@
 
   async function loadProducts() {
     const { data, error } = await db.from("products")
-      .select("id, slug, title, brand, category, price, stock, status, badge, subtitle, description, image, images, gallery_base, whatsapp_text, features")
+      .select("id,slug,title,brand,category,price,normal_price,discount_price,discount_percentage,stock,status,badge,subtitle,description,image,images,gallery_base,whatsapp_text,features")
       .order("title", { ascending: true });
     if (error) throw error;
     products = data || [];
@@ -351,20 +659,67 @@
       $("logoPreview").src = logoUrl;
       $("logoPreview").classList.remove("hidden");
       $("logoPreviewEmpty").classList.add("hidden");
+    } else {
+      $("logoPreview").classList.add("hidden");
+      $("logoPreviewEmpty").classList.remove("hidden");
+    }
+  }
+
+  async function loadSocialSettings() {
+    const { data, error } = await db.from("store_settings").select("value").eq("key", "social_links").maybeSingle();
+    if (error) throw error;
+    let stored = {};
+    try { stored = data?.value ? JSON.parse(data.value) : {}; } catch { stored = {}; }
+    const values = { ...DEFAULT_SOCIALS, ...stored };
+    $("socialFacebook").value = values.facebook || "";
+    $("socialInstagram").value = values.instagram || "";
+    $("socialTikTok").value = values.tiktok || "";
+    $("socialWhatsapp").value = values.whatsapp || "";
+    $("socialYoutube").value = values.youtube || "";
+  }
+
+  async function saveSocialSettings(event) {
+    event.preventDefault();
+    const button = $("saveSocialBtn");
+    setBusy(button, true, "Guardando...");
+    status("socialStatus", "Guardando enlaces en Supabase...");
+    try {
+      const links = {
+        facebook: $("socialFacebook").value.trim(),
+        instagram: $("socialInstagram").value.trim(),
+        tiktok: $("socialTikTok").value.trim(),
+        whatsapp: $("socialWhatsapp").value.trim(),
+        youtube: $("socialYoutube").value.trim()
+      };
+      for (const [key, value] of Object.entries(links)) {
+        if (value && !/^https:\/\//i.test(value)) throw new Error(`El enlace de ${key} debe comenzar con https://`);
+      }
+      if (!links.whatsapp) throw new Error("Configurá el enlace de WhatsApp.");
+      const { error } = await db.from("store_settings").upsert({
+        key: "social_links",
+        value: JSON.stringify(links),
+        updated_at: new Date().toISOString()
+      }, { onConflict: "key" });
+      if (error) throw error;
+      status("socialStatus", "Redes sociales guardadas correctamente.", "success");
+    } catch (error) {
+      console.error(error);
+      status("socialStatus", error.message || "No se pudieron guardar los enlaces.", "error");
+    } finally {
+      setBusy(button, false);
     }
   }
 
   async function showDashboard(user) {
     await verifyAdmin(user);
-    session = user;
     $("loginSection").classList.add("hidden");
     $("requestResetSection").classList.add("hidden");
     $("changePasswordSection").classList.add("hidden");
     $("dashboardSection").classList.remove("hidden");
     $("logoutBtn").classList.remove("hidden");
     $("adminEmail").textContent = user.email || "Administrador";
-    await loadLogoPreview();
-    await loadProducts();
+    await Promise.all([loadLogoPreview(), loadCatalogOptions(), loadSocialSettings(), loadProducts()]);
+    await clearForm();
   }
 
   function showOnlyAuthSection(sectionId) {
@@ -391,10 +746,10 @@
     setBusy(button, true, "Subiendo logo...");
     status("logoStatus", "Subiendo logo a Supabase Storage...");
     try {
-      const path = "branding/logo";
+      const path = `branding/logo-${Date.now()}`;
       const { error: uploadError } = await db.storage.from(BUCKET).upload(path, file, {
         cacheControl: "0",
-        upsert: true,
+        upsert: false,
         contentType: file.type
       });
       if (uploadError) throw uploadError;
@@ -412,7 +767,7 @@
       $("logoPreview").classList.remove("hidden");
       $("logoPreviewEmpty").classList.add("hidden");
       $("logoFile").value = "";
-      status("logoStatus", "Logo guardado. Ya aparece en la tienda y en el administrador.", "success");
+      status("logoStatus", "Logo guardado. La tienda lo cargará al actualizarse.", "success");
     } catch (error) {
       console.error(error);
       status("logoStatus", error.message || "No se pudo guardar el logo.", "error");
@@ -485,7 +840,6 @@
     status("resetRequestStatus", "");
     showOnlyAuthSection("requestResetSection");
   });
-
   $("backToLoginBtn").addEventListener("click", () => {
     status("loginStatus", "");
     showOnlyAuthSection("loginSection");
@@ -542,9 +896,9 @@
 
   $("logoutBtn").addEventListener("click", async () => {
     if (db) await db.auth.signOut();
-    session = null;
     products = [];
-    clearForm();
+    clearImagePreview();
+    editingId = null;
     $("dashboardSection").classList.add("hidden");
     $("loginSection").classList.remove("hidden");
     $("logoutBtn").classList.add("hidden");
@@ -552,23 +906,48 @@
   });
 
   $("productForm").addEventListener("submit", saveProduct);
-  $("cancelBtn").addEventListener("click", clearForm);
+  $("cancelBtn").addEventListener("click", async () => {
+    // Cancelar descarta los cambios que aún no se han guardado y vuelve
+    // al formulario vacío. No se envía ninguna actualización a Supabase.
+    const wasEditing = editingId !== null;
+    await clearForm();
+    status("formStatus", wasEditing
+      ? "Edición cancelada. El producto original no tuvo cambios."
+      : "Formulario limpiado. No se guardó ningún cambio.", "success");
+  });
   $("deleteCurrentBtn").addEventListener("click", () => {
     const product = products.find(item => item.id === editingId);
     if (product) deleteProduct(product.id, product.title);
   });
   $("addFeatureBtn").addEventListener("click", () => $("featuresContainer").appendChild(makeFeatureRow()));
-  [form.slug, form.category].forEach(input => input.addEventListener("input", updateAutoFields));
+
+  $("brand").addEventListener("change", () => { void handleAddOption("brand"); });
+  $("category").addEventListener("change", () => {
+    void handleAddOption("category");
+    updateAutoFields();
+  });
+  $("brandSearch").addEventListener("input", () => populateSelect("brand", true));
+  $("categorySearch").addEventListener("input", () => populateSelect("category", true));
+  form.slug.addEventListener("input", updateAutoFields);
+  [form.normalPrice, form.discountPrice].forEach(input => input.addEventListener("input", calculateDiscount));
+
   $("imageFiles").addEventListener("change", event => {
     const files = [...event.target.files];
     if (!files.length) {
       const previous = editingId ? products.find(item => item.id === editingId) : null;
-      if (previous) showExistingProductImages(previous);
-      else renderImagePreview();
+      if (previous) setExistingImagePreview(previous);
+      else { clearImagePreview(); renderImagePreview(); }
       return;
     }
-    renderImagePreview(files.map(file => ({ url: URL.createObjectURL(file), name: file.name, local: true })));
+    if (files.length > MAX_PRODUCT_IMAGES) {
+      status("formStatus", `Podés seleccionar hasta ${MAX_PRODUCT_IMAGES} imágenes.`, "error");
+      event.target.value = "";
+      return;
+    }
+    setFileImagePreview(files);
+    status("formStatus", "Elegí cuál miniatura será la portada antes de guardar.");
   });
+
   $("adminSearch").addEventListener("input", renderProductList);
   $("adminStatusFilter").addEventListener("change", renderProductList);
 
@@ -582,7 +961,9 @@
     $("logoPreviewEmpty").classList.add("hidden");
   });
   $("logoForm").addEventListener("submit", saveLogo);
+  $("socialForm").addEventListener("submit", saveSocialSettings);
 
   renderFeatures();
+  calculateDiscount();
   init();
 })();
