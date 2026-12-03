@@ -183,6 +183,25 @@
     status("formStatus", "Imagen quitada de la galería. El cambio se aplicará al guardar el producto.");
   }
 
+  function movePreviewImage(index, direction) {
+    const nextIndex = index + direction;
+    if (index < 0 || index >= previewItems.length || nextIndex < 0 || nextIndex >= previewItems.length) return;
+
+    const [item] = previewItems.splice(index, 1);
+    previewItems.splice(nextIndex, 0, item);
+    form.image.value = previewItems[0]?.url || "";
+    renderImagePreview();
+
+    const position = nextIndex + 1;
+    status(
+      "formStatus",
+      position === 1
+        ? "Imagen movida a la primera posición y establecida como portada. Guardá el producto para aplicar el orden."
+        : `Imagen movida a la posición ${position}. Guardá el producto para aplicar el orden.`,
+      "success"
+    );
+  }
+
   function renderImagePreview() {
     const container = $("productImagePreview");
     container.replaceChildren();
@@ -219,7 +238,26 @@
         previewItems.unshift(selected);
         form.image.value = previewItems[0]?.url || "";
         renderImagePreview();
+        status("formStatus", "La imagen seleccionada ahora es la portada. Guardá el producto para aplicar el orden.", "success");
       });
+
+      const moveUp = document.createElement("button");
+      moveUp.type = "button";
+      moveUp.className = "image-action-button image-order-button";
+      moveUp.textContent = "↑ Subir";
+      moveUp.title = "Mover imagen una posición hacia adelante";
+      moveUp.setAttribute("aria-label", `Subir imagen ${index + 1}`);
+      moveUp.disabled = index === 0;
+      moveUp.addEventListener("click", () => movePreviewImage(index, -1));
+
+      const moveDown = document.createElement("button");
+      moveDown.type = "button";
+      moveDown.className = "image-action-button image-order-button";
+      moveDown.textContent = "↓ Bajar";
+      moveDown.title = "Mover imagen una posición hacia atrás";
+      moveDown.setAttribute("aria-label", `Bajar imagen ${index + 1}`);
+      moveDown.disabled = index === previewItems.length - 1;
+      moveDown.addEventListener("click", () => movePreviewImage(index, 1));
 
       const replace = document.createElement("button");
       replace.type = "button";
@@ -235,7 +273,7 @@
       remove.title = `Quitar imagen ${index + 1} de la galería`;
       remove.addEventListener("click", () => removePreviewImage(index));
 
-      actions.append(choose, replace, remove);
+      actions.append(choose, moveUp, moveDown, replace, remove);
       card.append(img, label, name, actions);
       container.appendChild(card);
     });
