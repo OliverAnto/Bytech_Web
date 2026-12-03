@@ -6,7 +6,15 @@
   const BUYER_KEYS = { name: "bytech_buyer_name", phone: "bytech_buyer_phone", address: "bytech_buyer_address" };
   const $ = (id) => document.getElementById(id);
   const config = window.BYTECH_CONFIG || {};
+  const DEFAULT_SOCIALS = {
+    facebook: "https://www.facebook.com/share/1Cvpdcpwd8/",
+    instagram: "https://www.instagram.com/bytech.cr?jplx=MTRweW5mdjZtcWw5aA==",
+    tiktok: "https://www.tiktok.com/@bytech.cr?_r=1&_t=ZS-9BvOwPxh1ko",
+    whatsapp: "https://wa.me/50660399665",
+    youtube: ""
+  };
   let supabaseClient;
+  let socialConfig = { ...DEFAULT_SOCIALS };
   let products = [];
   let cart = loadCart();
   let toastTimer;
@@ -64,9 +72,10 @@
     try {
       supabaseClient = window.getBytechSupabase();
       await window.loadBytechBranding?.(supabaseClient);
+      await loadSocialLinks();
       const { data, error } = await supabaseClient
         .from("products")
-        .select("id, slug, title, brand, category, price, stock, status, badge, subtitle, description, image, images, gallery_base, whatsapp_text, features")
+        .select("id, slug, title, brand, category, price, normal_price, discount_price, discount_percentage, stock, status, badge, subtitle, description, image, images, gallery_base, whatsapp_text, features")
         .eq("status", "active")
         .order("title", { ascending: true });
       if (error) throw error;
@@ -93,7 +102,7 @@
       const current = currentBySlug.get(item.slug);
       if (!current || Number(current.stock) <= 0) return false;
       item.name = current.title;
-      item.price = Number(current.price) || 0;
+      item.price = currentPrice(current);
       item.image = current.image || "";
       item.stock = Number(current.stock) || 0;
       item.qty = Math.min(Number(item.qty) || 1, item.stock);
@@ -101,6 +110,49 @@
     });
     saveCart();
     renderCart();
+  }
+
+  function currentPrice(product) {
+    const normal = Number(product?.normal_price ?? product?.price) || 0;
+    const discounted = product?.discount_price === null || product?.discount_price === undefined || product?.discount_price === ""
+      ? null : Number(product.discount_price);
+    return discounted !== null && Number.isFinite(discounted) && discounted >= 0 && discounted < normal ? discounted : normal;
+  }
+
+  function pricingFor(product) {
+    const normal = Number(product?.normal_price ?? product?.price) || 0;
+    const current = currentPrice(product);
+    const hasDiscount = current < normal;
+    const percentage = hasDiscount
+      ? (Number(product.discount_percentage) || Math.round(((normal - current) / normal) * 100))
+      : 0;
+    return { normal, current, hasDiscount, percentage };
+  }
+
+  async function loadSocialLinks() {
+    const container = $("socialLinks");
+    if (!container || !supabaseClient) return;
+    let links = { ...DEFAULT_SOCIALS };
+    try {
+      const { data, error } = await supabaseClient.from("store_settings")
+        .select("value").eq("key", "social_links").maybeSingle();
+      if (!error && data?.value) links = { ...links, ...JSON.parse(data.value) };
+    } catch (error) {
+      console.warn("No se pudieron cargar las redes sociales; se usarán los enlaces predeterminados.", error);
+    }
+    socialConfig = links;
+    Object.entries(links).forEach(([key, url]) => {
+      const anchor = container.querySelector(`[data-social="${key}"]`);
+      if (!anchor) return;
+      const safeUrl = typeof url === "string" && /^https:\/\//i.test(url.trim()) ? url.trim() : "";
+      anchor.href = safeUrl || "#";
+      anchor.hidden = !safeUrl;
+      anchor.setAttribute("aria-hidden", String(!safeUrl));
+      if (safeUrl) anchor.removeAttribute("tabindex");
+      else anchor.setAttribute("tabindex", "-1");
+    });
+    const whatsappLink = String(links.whatsapp || "").trim();
+    if (whatsappLink && $("aboutWhatsapp")) $("aboutWhatsapp").href = whatsappLink;
   }
 
   function populateCategories() {
@@ -127,8 +179,8 @@
       return (!query || haystack.includes(query)) && (category === "all" || product.category === category);
     });
     switch (elements.sort.value) {
-      case "price-asc": visible.sort((a, b) => Number(a.price) - Number(b.price)); break;
-      case "price-desc": visible.sort((a, b) => Number(b.price) - Number(a.price)); break;
+      case "price-asc": visible.sort((a, b) => currentPrice(a) - currentPrice(b)); break;
+      case "price-desc": visible.sort((a, b) => currentPrice(b) - currentPrice(a)); break;
       case "name": visible.sort((a, b) => String(a.title).localeCompare(String(b.title), "es")); break;
       default: visible.sort((a, b) => String(a.title).localeCompare(String(b.title), "es"));
     }
@@ -155,6 +207,22 @@
   function createProductCard(product) {
     const card = document.createElement("article");
     card.className = "product-card";
+    card.tabIndex = 0;
+    card.setAttribute("role", "link");
+    card.setAttribute("aria-label", `Ver detalle de ${product.title || "producto"}`);
+    const detailUrl = `producto.html?slug=${encodeURIComponent(product.slug || "")}`;
+    card.addEventListener("click", event => {
+      if (event.target.closest("button, a")) return;
+      window.location.href = detailUrl;
+    });
+    card.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        if (event.target === card) {
+          event.preventDefault();
+          window.location.href = detailUrl;
+        }
+      }
+    });
     const imageWrap = document.createElement("div");
     imageWrap.className = "product-image-wrap";
     if (product.badge) imageWrap.appendChild(textElement("span", "product-badge", product.badge));
@@ -213,15 +281,25 @@
     info.appendChild(textElement("p", "product-subtitle", product.subtitle || ""));
     const priceRow = document.createElement("div");
     priceRow.className = "product-price-row";
-    priceRow.appendChild(textElement("strong", "product-price", currency.format(Number(product.price) || 0)));
+    const pricing = pricingFor(product);
+    if (pricing.hasDiscount) {
+      priceRow.appendChild(textElement("del", "product-price-normal", currency.format(pricing.normal)));
+      priceRow.appendChild(textElement("strong", "product-price product-price-sale", currency.format(pricing.current)));
+      priceRow.appendChild(textElement("span", "discount-pill", `${pricing.percentage}% OFF`));
+    } else {
+      priceRow.appendChild(textElement("strong", "product-price", currency.format(pricing.normal)));
+    }
     const stock = Number(product.stock) || 0;
     priceRow.appendChild(textElement("span", `stock-label${stock <= 0 ? " out" : ""}`, stock > 0 ? `${stock} disponibles` : "Agotado"));
     info.appendChild(priceRow);
     const addButton = textElement("button", "add-button", stock > 0 ? "AGREGAR AL CARRITO +" : "AGOTADO");
     addButton.type = "button";
     addButton.disabled = stock <= 0;
-    addButton.addEventListener("click", () => addToCart(product));
+    addButton.addEventListener("click", event => { event.stopPropagation(); addToCart(product); });
     info.appendChild(addButton);
+    const detailLink = textElement("a", "product-detail-link", "Ver detalles ↗");
+    detailLink.href = detailUrl;
+    info.appendChild(detailLink);
     card.append(imageWrap, info);
     return card;
   }
@@ -234,12 +312,12 @@
     if (currentQty >= available) return showToast("No hay más unidades disponibles en el inventario.");
     if (existing) {
       existing.qty += 1;
-      existing.price = Number(product.price) || 0;
+      existing.price = currentPrice(product);
       existing.name = product.title;
       existing.image = product.image || "";
       existing.stock = available;
     } else {
-      cart.push({ slug: product.slug, name: product.title, price: Number(product.price) || 0, image: product.image || "", qty: 1, stock: available });
+      cart.push({ slug: product.slug, name: product.title, price: currentPrice(product), image: product.image || "", qty: 1, stock: available });
     }
     saveCart();
     renderCart();
@@ -336,9 +414,17 @@
     const buyer = [elements.buyerName.value.trim(), elements.buyerPhone.value.trim(), elements.buyerAddress.value.trim()];
     const missing = ["nombre", "teléfono", "dirección"].filter((label, index) => !buyer[index]);
     if (missing.length) return showToast(`Completá: ${missing.join(", ")}.`);
-    const number = String(config.WHATSAPP_NUMBER || "").replace(/\D/g, "");
-    if (!number) return showToast("Falta configurar el número de WhatsApp en js/config.js.");
-    const url = `https://wa.me/${number}?text=${encodeURIComponent(buildOrderText())}`;
+    const number = String(config.WHATSAPP_NUMBER || "50660399665").replace(/\D/g, "");
+    let url = `https://wa.me/${number}`;
+    try {
+      const configured = String(socialConfig.whatsapp || "").trim();
+      if (configured) url = configured;
+      const target = new URL(url);
+      target.searchParams.set("text", buildOrderText());
+      url = target.toString();
+    } catch {
+      url = `https://wa.me/${number}?text=${encodeURIComponent(buildOrderText())}`;
+    }
     window.open(url, "_blank", "noopener,noreferrer");
   }
 

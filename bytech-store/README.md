@@ -1,105 +1,125 @@
-# Bytech Costa Rica — tienda online
+# Bytech Costa Rica — tienda online (actualización de catálogo)
 
-Versión estática para Netlify + Supabase. Incluye catálogo, filtros, carrito con cierre por WhatsApp, panel de administración, recuperación de contraseña, carga de imágenes de productos y carga del logo de la tienda.
+Proyecto estático para Netlify + Supabase. Esta versión agrega páginas de detalle de producto, precios con descuento, marcas/categorías administrables, slug numérico automático, enlaces de redes sociales editables y selección de portada para la galería.
 
-## Archivos principales
+## Contenido principal
 
-- `index.html`: tienda pública.
-- `admin.html`: panel privado de productos, inventario y logo.
-- `js/config.js`: URL y clave pública de Supabase, número de WhatsApp y nombre de la tienda.
-- `js/admin.js`: login, recuperación de contraseña, productos, carga de imágenes y logo.
-- `js/store.js`: catálogo, galería por producto y carrito.
-- `js/branding.js`: lectura del logo guardado en Supabase.
-- `supabase/schema.sql`: tablas, políticas RLS, bucket de imágenes y permisos.
+- `index.html`: catálogo principal. El enlace superior de Administración se quitó; se conserva Administración en el pie de página.
+- `producto.html`: ficha individual del producto, abierta desde una tarjeta con `producto.html?slug=10001`.
+- `admin.html`: panel para productos, inventario, precios, descuentos, marcas, categorías, portada, logo y redes sociales.
+- `js/store.js`: catálogo, filtros, tarjetas, carrito y enlaces de redes sociales.
+- `js/product-detail.js`: ficha del producto, galería, descuentos y consulta por WhatsApp.
+- `js/admin.js`: gestión del catálogo, imagen de portada, descuentos, slug, marcas, categorías, logo y redes sociales.
+- `js/branding.js`: carga del logo guardado en Supabase Storage y `store_settings`.
+- `js/config.js`: URL y clave pública de Supabase y número de WhatsApp de respaldo.
+- `supabase/schema.sql`: esquema completo para instalaciones nuevas (incluye las ampliaciones).
+- `supabase/upgrade_catalogo_redes_2026.sql`: migración para una instalación existente que ya usa la versión anterior de Bytech.
 
-## 1. Configurar Supabase
+## IMPORTANTE — antes de desplegar
 
-1. Abrí tu proyecto de Supabase.
-2. Entrá en **SQL Editor → New query**.
-3. Abrí `supabase/schema.sql`, copiá todo el contenido y ejecutalo.
-   - El script es idempotente para las tablas, columnas y políticas de este proyecto; puede volver a ejecutarse para aplicar la ampliación de imágenes y del logo.
-   - Crea el bucket público `bytech-assets` y políticas para que solo los usuarios administradores puedan subir, reemplazar o borrar imágenes.
-4. En **Project Settings → API** (o **Connect**, según la interfaz), copiá la Project URL y la clave pública `anon` o `publishable`.
-5. Abrí `js/config.js` y reemplazá `"xx"` en `SUPABASE_ANON_KEY` por esa clave pública real. La URL ya está cargada para el proyecto recibido; verificá que corresponda a tu proyecto.
-6. No pegues nunca la clave `service_role`, `secret` ni una clave privada en archivos del sitio.
+**Si ya tenés Bytech funcionando y productos guardados, ejecutá primero la migración:**
 
-`js/config.js` contiene también el número de WhatsApp inicial `50660399665`; cambialo si el número de pedidos es otro. Debe ir con código de país y solo números.
+1. Abrí Supabase → SQL Editor → New query.
+2. Abrí `supabase/upgrade_catalogo_redes_2026.sql` de este ZIP.
+3. Copiá todo el SQL y presioná Run.
+4. Confirmá que la consulta termine sin errores.
 
-## 2. Usuario administrador
+La migración conserva los productos, usuarios, imágenes, logo y configuraciones existentes. Completa `normal_price` con el `price` actual y crea las tablas independientes de marcas y categorías, relaciona cada producto con sus IDs mediante claves foráneas y siembra los valores existentes en productos. También crea la secuencia de identificadores y la configuración inicial de redes sociales.
 
-Si ya tenés un usuario no hace falta crear otro:
+No hace falta volver a ejecutar la migración si ya se aplicó correctamente, aunque el script está preparado para volver a ejecutarse.
 
-1. Entrá en **Authentication → Users** y localizá el usuario existente.
-2. Copiá su UUID/ID.
-3. En SQL Editor ejecutá (reemplazando el valor):
+Para una instalación completamente nueva, ejecutá `supabase/schema.sql` en lugar de ejecutar primero los dos scripts por separado.
 
-```sql
-insert into public.admin_users (user_id)
-values ('UUID-DEL-USUARIO-ADMIN')
-on conflict (user_id) do nothing;
-```
+## Cambios funcionales
 
-Si ya está registrado en `admin_users`, no hagás nada más. El panel solo permite entrar a usuarios que estén en esa tabla.
+### 1. Detalle de producto
 
-## 3. Cargar imágenes de productos
+- Al hacer clic o tocar una tarjeta se abre `producto.html?slug=IDENTIFICADOR`.
+- La ficha muestra nombre, descripción, marca, categoría, identificador, stock, características, fotografías y precio.
+- Las miniaturas permiten elegir la fotografía que se quiere ver.
+- El botón de WhatsApp prepara una consulta con el nombre, identificador y precio vigente.
 
-1. Abrí `admin.html` e iniciá sesión.
-2. En **Agregar producto**, completá los datos.
-3. En **Seleccionar imágenes del producto**, elegí una o varias imágenes PNG, JPG/JPEG o WebP.
-4. La primera imagen elegida será la portada. Las demás quedan en la galería; en la tienda se pueden recorrer con las flechas sobre la foto.
-5. Guardá el producto.
+### 2. Precio normal y descuento
 
-Las imágenes se suben a Supabase Storage, al bucket `bytech-assets`, bajo la carpeta `products/`. No hace falta subirlas a GitHub ni volver a desplegar Netlify cada vez que agregás un producto.
+- En el administrador se captura `Precio normal` y opcionalmente `Precio con descuento`.
+- El porcentaje se calcula; no se digita a mano.
+- El precio normal aparece tachado y el precio rebajado resaltado, junto con el porcentaje.
+- El carrito usa siempre el precio final vigente.
+- En la base de datos, `normal_price` y `discount_price` guardan ambos valores, `discount_percentage` es una columna generada por PostgreSQL y la columna antigua `price` se conserva como precio efectivo para mantener compatibilidad.
 
-Límites por producto: hasta 8 imágenes, de máximo 8 MB cada una. La carga desde el panel requiere que el usuario esté incluido en `admin_users` y que se haya ejecutado `supabase/schema.sql`.
+Ejemplo: normal ₡100.000, descuento ₡80.000, se muestra el precio anterior tachado, ₡80.000 y 20% de descuento.
 
-También podés usar una URL HTTPS en el campo opcional **O pegar URL de imagen** en lugar de seleccionar archivos.
+### 3. Slug / identificador automático
 
-## 4. Cargar o cambiar el logo
+- Al abrir el formulario se solicita a Supabase el siguiente número disponible, comenzando en 10001.
+- El valor se puede modificar; debe ser numérico, tener al menos cinco dígitos y ser igual o superior a 10001.
+- El administrador comprueba que no exista y la columna única de `products.slug` evita duplicados incluso si dos sesiones intentan guardar el mismo número.
+- Los slugs anteriores de productos existentes se conservan. Si se edita uno antiguo y no se cambia su slug, se puede guardar normalmente.
 
-1. Desde el panel administrativo, bajá al bloque **Logo de la tienda**.
-2. Seleccioná un PNG, JPG/JPEG o WebP de hasta 5 MB. Para fondos oscuros, se recomienda PNG transparente.
-3. Revisá la vista previa y presioná **Guardar logo**.
+### 4. Marcas y categorías
 
-El logo se guarda en Supabase Storage y aparece automáticamente en el encabezado de la tienda, pie de página, panel de administración y favicon del navegador. No hace falta desplegar nuevamente el sitio para cambiarlo.
+- El panel carga listas desplegables desde `brands` y `categories`.
+- La opción «Agregar nueva marca/categoría» permite registrar nuevas opciones.
+- La normalización ignora mayúsculas/minúsculas, tildes, espacios y signos de puntuación para evitar duplicados como `KZ Acoustics`, `kz-acoustics` y `KZACOUSTICS`.
+- Las marcas y categorías existentes en productos se copian a las nuevas tablas y cada producto queda vinculado mediante `brand_id` y `category_id` (claves foráneas). Los campos de texto `brand` y `category` se mantienen para compatibilidad con la tienda anterior.
 
-## 5. Recuperar contraseña
+### 5. Redes sociales
 
-En la pantalla de `admin.html`, usá **¿Olvidaste tu contraseña?**. Para que el enlace de correo funcione, entrá en Supabase → **Authentication → URL Configuration → Redirect URLs** y agregá la dirección exacta:
+El pie de página muestra íconos para Facebook, Instagram, TikTok, WhatsApp y YouTube (YouTube solo aparece cuando se configura un enlace).
 
-```text
-https://TU-SITIO.netlify.app/admin.html?reset=1
-```
+La migración crea los enlaces iniciales proporcionados para Bytech:
 
-Sustituí `TU-SITIO` por el subdominio real de Netlify. También verificá que la URL de tu sitio esté configurada como Site URL si corresponde.
+- Facebook: `https://www.facebook.com/share/1Cvpdcpwd8/`
+- Instagram: `https://www.instagram.com/bytech.cr?jplx=MTRweW5mdjZtcWw5aA==`
+- TikTok: `https://www.tiktok.com/@bytech.cr?_r=1&_t=ZS-9BvOwPxh1ko`
+- WhatsApp: `https://wa.me/50660399665`
+- YouTube: vacío, opcional.
 
-## 6. Publicar en Netlify sin provocar el 404
+Luego se pueden cambiar desde **Administración → Redes sociales**. Los enlaces se guardan en `store_settings` con la clave `social_links`.
 
-Este ZIP tiene `index.html` directamente en la raíz. Al subir el contenido de esta carpeta a la raíz del repositorio, configurá Netlify así:
+### 6. Logo e imágenes
 
-| Campo | Valor |
+- El logo continúa en Supabase Storage, bucket `bytech-assets`, y su URL se guarda en `store_settings` con clave `logo_url`.
+- Cada carga de logo utiliza una ruta nueva con marca de tiempo para evitar que el navegador siga mostrando el archivo anterior por caché.
+- El catálogo lee la URL de `logo_url` y la coloca en encabezado y pie de página.
+- Las fotos de producto se cargan a `bytech-assets/products/`.
+- Al seleccionar varias imágenes, el panel muestra miniaturas. El botón «Elegir portada» permite mover cualquier imagen al primer lugar. Esa primera imagen es la portada del catálogo y la ficha.
+- Máximo 8 imágenes por producto, PNG/JPG/WebP, máximo 8 MB cada una; logo hasta 5 MB.
+
+## Cuenta de administrador
+
+No hace falta crear otra cuenta si ya tenés una. El usuario debe existir en Supabase Authentication y su UUID debe estar en `public.admin_users`. El panel conserva inicio de sesión y recuperación de contraseña.
+
+## Publicar en GitHub + Netlify
+
+1. Extraé este ZIP.
+2. Actualizá el contenido del repositorio actual de GitHub, en la carpeta que contiene `index.html`. No agregués una carpeta adicional `bytech-store` dentro de otra.
+3. Conservá `js/config.js` de tu proyecto si contiene la URL/clave pública correctas y el número de WhatsApp esperado. No coloqués una clave `service_role` o `secret` en el frontend.
+4. Netlify debe publicar la carpeta donde están directamente `index.html`, `admin.html` y `producto.html`.
+
+Configuración si `index.html` está en la raíz del repositorio:
+
+| Campo Netlify | Valor |
 |---|---|
 | Base directory | Vacío |
 | Build command | Vacío |
 | Publish directory | `.` |
 | Package directory | Vacío |
 
-Si el repositorio contiene una carpeta adicional `bytech-store` y subiste esta carpeta dentro de ella, el Publish directory deberá ser `bytech-store`. Lo importante es que `index.html` quede en la raíz efectiva que Netlify publica.
+El `netlify.toml` de este paquete también indica `publish = "."`.
 
-## 7. Funcionamiento de la tienda
+## Pruebas rápidas después del despliegue
 
-- Los productos y el inventario se guardan en Supabase.
-- Los visitantes solo ven los productos con estado **Publicado**.
-- El carrito y los datos del comprador se conservan localmente en el navegador.
-- La compra se prepara para enviarse por WhatsApp; no se registra un pedido ni se descuenta stock automáticamente.
-- El logo y las imágenes se almacenan en Supabase Storage.
+1. Abrí la página principal: el catálogo debe cargar y el encabezado no debe mostrar el enlace Admin.
+2. Tocá una tarjeta: debe abrir su detalle en `producto.html?slug=...`.
+3. En un producto con descuento, comprobá que el precio normal aparezca tachado y el porcentaje sea correcto.
+4. En `admin.html`, iniciá sesión, seleccioná una marca/categoría o agregá una nueva, probá generar un producto y elegí una portada distinta de la primera imagen.
+5. Guardá una nueva URL social y recargá la tienda: el pie de página debe actualizarla.
+6. Subí un logo nuevo: al volver a cargar la página debe actualizarse en encabezado y pie.
 
-## 8. Prueba local
+## Funcionamiento que se mantiene
 
-No abras los HTML con doble clic. Desde esta carpeta podés ejecutar:
-
-```bash
-python -m http.server 5500
-```
-
-Y abrir `http://localhost:5500`.
+- Los visitantes solo ven productos con estado `active`.
+- El carrito y los datos del comprador se conservan en el navegador.
+- El checkout se prepara por WhatsApp. No se registra una orden en la web ni se descuenta stock automáticamente.
+- Los productos, inventario, logo, imágenes y redes sociales se guardan en Supabase.
