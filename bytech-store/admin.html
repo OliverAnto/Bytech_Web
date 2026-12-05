@@ -107,6 +107,21 @@
 
         <aside class="admin-panel">
           <section class="admin-card">
+            <div class="admin-section-header"><h2>Marcas y categorías</h2></div>
+            <p class="admin-hint">Administrá las opciones creadas para el catálogo. Solo se pueden eliminar las que no estén asignadas a productos.</p>
+            <div class="catalog-option-groups">
+              <div class="catalog-option-group">
+                <h3>Marcas</h3>
+                <div id="brandOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando marcas...</p></div>
+              </div>
+              <div class="catalog-option-group">
+                <h3>Categorías</h3>
+                <div id="categoryOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando categorías...</p></div>
+              </div>
+            </div>
+            <p id="catalogOptionsStatus" class="admin-status" role="status"></p>
+          </section>
+          <section class="admin-card">
             <div class="admin-section-header"><h2>Catálogo</h2><span id="productTotal" class="back-link">0 productos</span></div>
             <div class="admin-toolbar"><input id="adminSearch" type="search" placeholder="Buscar producto..."><select id="adminStatusFilter" aria-label="Filtrar estado"><option value="all">Todos</option><option value="active">Publicados</option><option value="inactive">Ocultos</option></select></div>
             <div id="adminProductList" class="admin-product-list"><p class="admin-hint">Cargando productos...</p></div>
@@ -162,6 +177,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/admin.js?v=20261203-catalogo-simple"></script>
+  <script src="js/admin.js?v=20261205-borrar-opciones"></script>
 </body>
 </html>

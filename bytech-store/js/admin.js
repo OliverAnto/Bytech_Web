@@ -558,6 +558,7 @@
     collection.push(data);
     collection.sort((a, b) => a.name.localeCompare(b.name, "es"));
     populateSelect(kind);
+    renderCatalogOptions();
     return data;
   }
 
@@ -650,6 +651,95 @@
     populateSelect("category");
   }
 
+  function countProductsUsingOption(kind, option) {
+    const field = kind === "brand" ? "brand" : "category";
+    const normalized = normalizeName(option.name);
+    return products.filter(product => normalizeName(product[field]) === normalized).length;
+  }
+
+  function renderCatalogOptionList(kind) {
+    const container = $(kind === "brand" ? "brandOptionsList" : "categoryOptionsList");
+    const options = kind === "brand" ? brands : categories;
+    container.replaceChildren();
+
+    if (!options.length) {
+      const empty = document.createElement("p");
+      empty.className = "admin-hint";
+      empty.textContent = kind === "brand" ? "Todavía no hay marcas." : "Todavía no hay categorías.";
+      container.appendChild(empty);
+      return;
+    }
+
+    options.forEach(option => {
+      const row = document.createElement("div");
+      row.className = "catalog-option-row";
+      const info = document.createElement("div");
+      info.className = "catalog-option-info";
+      const name = document.createElement("strong");
+      name.textContent = kind === "category" ? categoryOptionLabel(option.name) : option.name;
+      const usage = countProductsUsingOption(kind, option);
+      const meta = document.createElement("small");
+      meta.textContent = usage
+        ? `En uso por ${usage} ${usage === 1 ? "producto" : "productos"}`
+        : "Sin productos asociados";
+      info.append(name, meta);
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Eliminar";
+      remove.setAttribute("aria-label", `Eliminar ${kind === "brand" ? "marca" : "categoría"} ${option.name}`);
+      remove.addEventListener("click", () => { void deleteCatalogOption(kind, option, remove); });
+      row.append(info, remove);
+      container.appendChild(row);
+    });
+  }
+
+  function renderCatalogOptions() {
+    renderCatalogOptionList("brand");
+    renderCatalogOptionList("category");
+  }
+
+  async function deleteCatalogOption(kind, option, button) {
+    const label = kind === "brand" ? "marca" : "categoría";
+    const usage = countProductsUsingOption(kind, option);
+    if (usage) {
+      status("catalogOptionsStatus", `No se puede eliminar «${option.name}» porque está asignada a ${usage} ${usage === 1 ? "producto" : "productos"}. Primero cambiá ${kind === "brand" ? "la marca" : "la categoría"} en esos productos.`, "error");
+      return;
+    }
+
+    if (!confirm(`¿Eliminar la ${label} «${option.name}»? Esta acción no se puede deshacer.`)) return;
+
+    const table = kind === "brand" ? "brands" : "categories";
+    const collection = kind === "brand" ? brands : categories;
+    setBusy(button, true, "Eliminando...");
+    status("catalogOptionsStatus", `Eliminando ${label}...`);
+    try {
+      const { error } = await db.from(table).delete().eq("id", option.id);
+      if (error) {
+        if (error.code === "23503") {
+          throw new Error(`No se puede eliminar «${option.name}» porque todavía está vinculada a uno o más productos.`);
+        }
+        throw error;
+      }
+
+      const index = collection.findIndex(item => item.id === option.id);
+      if (index >= 0) collection.splice(index, 1);
+      const select = $(kind);
+      if (normalizeName(select.value) === normalizeName(option.name)) select.value = "";
+      const search = $(kind === "brand" ? "brandSearch" : "categorySearch");
+      if (search) search.value = "";
+      populateSelect(kind);
+      if (kind === "category") updateAutoFields();
+      renderCatalogOptions();
+      status("catalogOptionsStatus", `La ${label} «${option.name}» fue eliminada.`, "success");
+    } catch (error) {
+      console.error(error);
+      status("catalogOptionsStatus", error.message || `No se pudo eliminar la ${label}.`, "error");
+    } finally {
+      setBusy(button, false);
+    }
+  }
+
   async function loadCatalogOptions() {
     const [brandResult, categoryResult] = await Promise.all([
       db.from("brands").select("id,name,normalized_key").order("name", { ascending: true }),
@@ -660,6 +750,7 @@
     brands = brandResult.data || [];
     categories = categoryResult.data || [];
     await populateSelects();
+    renderCatalogOptions();
   }
 
   async function deleteProduct(id, title) {
@@ -972,6 +1063,7 @@
     if (error) throw error;
     products = data || [];
     renderProductList();
+    renderCatalogOptions();
   }
 
   async function verifyAdmin(user) {
