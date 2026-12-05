@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261205-catalogo-vista">
+  <link rel="stylesheet" href="css/styles.css?v=20261205-categorias">
 </head>
-<body>
+<body data-page="home">
   <div class="announcement">BYTECH COSTA RICA <span>·</span> Tecnología para tu día a día</div>
 
   <header class="site-header">
@@ -23,6 +23,15 @@
     <nav class="main-nav" aria-label="Navegación principal">
       <a class="active" href="#inicio">Inicio</a>
       <a href="#catalogo">Tienda</a>
+      <div class="nav-dropdown" id="categoryNavDropdown">
+        <button class="nav-dropdown-toggle" id="categoryMenuToggle" type="button" aria-expanded="false" aria-controls="categoryMenuPanel">
+          Categorías <span class="nav-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <div class="category-menu-panel" id="categoryMenuPanel" role="menu" hidden>
+          <span class="category-menu-heading">EXPLORÁ POR CATEGORÍA</span>
+          <a class="category-menu-placeholder" href="#catalogo" role="menuitem">Cargando categorías…</a>
+        </div>
+      </div>
       <a href="#nosotros">Nosotros</a>
     </nav>
     <div class="header-actions">
@@ -80,9 +89,6 @@
         <select id="brandFilter" class="category-select" aria-label="Filtrar por marca">
           <option value="all">Todas las marcas</option>
         </select>
-        <select id="categoryFilter" class="category-select" aria-label="Filtrar por categoría">
-          <option value="all">Todas las categorías</option>
-        </select>
         <select id="sortFilter" class="category-select sort-select" aria-label="Ordenar productos">
           <option value="featured">Orden alfabético A–Z</option>
           <option value="price-asc">Precio: menor a mayor</option>
@@ -92,6 +98,7 @@
         <button id="clearFiltersBtn" class="catalog-reset-button" type="button" aria-label="Limpiar búsqueda y filtros">Limpiar</button>
       </div>
 
+      <select id="categoryFilter" class="hidden" aria-hidden="true" tabindex="-1"><option value="all">Todas las categorías</option></select>
       <div class="product-grid" id="productGrid" aria-live="polite">
         <div class="loading-state"><span class="loader"></span><p>Cargando productos...</p></div>
       </div>
@@ -160,6 +167,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/store.js?v=20261205-vista-catalogo"></script>
+  <script src="js/store.js?v=20261205-categorias"></script>
 </body>
 </html>

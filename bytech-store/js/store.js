@@ -7,6 +7,10 @@
   const PRODUCTS_PER_PAGE = 12;
   const PRODUCT_VIEW_KEY = "bytech_product_view";
   const $ = (id) => document.getElementById(id);
+  const isCategoryPage = document.body?.dataset.page === "category";
+  const requestedCategory = new URLSearchParams(window.location.search).get("category") || "";
+  let activeCategory = "";
+  const activeBrands = new Set();
   const config = window.BYTECH_CONFIG || {};
   const DEFAULT_SOCIALS = {
     facebook: "https://www.facebook.com/share/1Cvpdcpwd8/",
@@ -34,7 +38,11 @@
     cartEmpty: $("cartEmpty"), cartCheckout: $("cartCheckout"), cartCount: $("cartCount"),
     headerCartCount: $("headerCartCount"), cartHeaderCount: $("cartHeaderCount"),
     subtotal: $("subtotal"), total: $("total"), buyerName: $("buyerName"),
-    buyerPhone: $("buyerPhone"), buyerAddress: $("buyerAddress")
+    buyerPhone: $("buyerPhone"), buyerAddress: $("buyerAddress"),
+    categoryMenuToggle: $("categoryMenuToggle"), categoryMenuPanel: $("categoryMenuPanel"),
+    categoryBrandFilters: $("categoryBrandFilters"), categoryPageTitle: $("categoryPageTitle"),
+    categoryBreadcrumb: $("categoryBreadcrumb"), categoryHeadingName: $("categoryHeadingName"),
+    clearBrandFilters: $("clearBrandFiltersBtn")
   };
 
   function safeStorageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
@@ -94,8 +102,19 @@
         productSearchIndex.set(product, searchable);
       });
       syncCartWithCatalog();
+      if (isCategoryPage) {
+        const match = products.find(product => normalizeCategory(product.category) === normalizeCategory(requestedCategory));
+        activeCategory = match?.category || requestedCategory;
+        const label = categoryLabel(activeCategory || "Categoría");
+        if (elements.categoryPageTitle) elements.categoryPageTitle.textContent = label;
+        if (elements.categoryBreadcrumb) elements.categoryBreadcrumb.textContent = label;
+        if (elements.categoryHeadingName) elements.categoryHeadingName.textContent = label;
+        document.title = `${label} | Bytech Costa Rica`;
+      }
       populateBrands();
       populateCategories();
+      populateCategoryMenu();
+      if (isCategoryPage) renderCategoryBrandFilters();
       renderProducts();
       if (new URLSearchParams(window.location.search).get("cart") === "1") {
         openCart();
@@ -174,9 +193,13 @@
     if (whatsappLink && $("aboutWhatsapp")) $("aboutWhatsapp").href = whatsappLink;
   }
 
+  function normalizeCategory(value) { return String(value || "").trim().toLocaleLowerCase("es"); }
+  function productsInCurrentCategory() {
+    return isCategoryPage ? products.filter(product => normalizeCategory(product.category) === normalizeCategory(activeCategory)) : products;
+  }
   function populateBrands() {
     const current = elements.brand.value;
-    const brands = [...new Set(products.map(product => String(product.brand || "").trim()).filter(Boolean))]
+    const brands = [...new Set(productsInCurrentCategory().map(product => String(product.brand || "").trim()).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, "es"));
     elements.brand.innerHTML = '<option value="all">Todas las marcas</option>';
     brands.forEach(brand => {
@@ -198,21 +221,93 @@
       option.textContent = categoryLabel(category);
       elements.category.appendChild(option);
     });
-    if (categories.includes(current)) elements.category.value = current;
+    if (isCategoryPage && categories.includes(activeCategory)) elements.category.value = activeCategory;
+    else if (categories.includes(current)) elements.category.value = current;
   }
   function categoryLabel(value) {
     const labels = { audifonos: "Audífonos", mouse: "Mouse", teclados: "Teclados", mandos: "Mandos" };
     return labels[value] || String(value).replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
   }
+  function populateCategoryMenu() {
+    const panel = elements.categoryMenuPanel;
+    if (!panel) return;
+    panel.replaceChildren();
+    panel.appendChild(textElement("span", "category-menu-heading", "EXPLORÁ POR CATEGORÍA"));
+    const categories = [...new Set(products.map(product => String(product.category || "").trim()).filter(Boolean))]
+      .sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b), "es"));
+    if (!categories.length) {
+      panel.appendChild(textElement("span", "category-menu-empty", "Pronto agregaremos categorías."));
+      return;
+    }
+    categories.forEach(category => {
+      const link = textElement("a", "category-menu-link", categoryLabel(category));
+      link.href = `category.html?category=${encodeURIComponent(category)}`;
+      link.setAttribute("role", "menuitem");
+      panel.appendChild(link);
+    });
+  }
+
+  function renderCategoryBrandFilters() {
+    const container = elements.categoryBrandFilters;
+    if (!container) return;
+    container.replaceChildren();
+    const categoryProducts = productsInCurrentCategory();
+    const brandCounts = new Map();
+    categoryProducts.forEach(product => {
+      const brand = String(product.brand || "").trim();
+      if (brand) brandCounts.set(brand, (brandCounts.get(brand) || 0) + 1);
+    });
+    const brands = [...brandCounts.keys()].sort((a, b) => a.localeCompare(b, "es"));
+    if (!brands.length) {
+      container.appendChild(textElement("p", "category-filter-empty", "No hay marcas disponibles en esta categoría."));
+      return;
+    }
+    brands.forEach(brand => {
+      const label = document.createElement("label");
+      label.className = "category-brand-option";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = brand;
+      checkbox.checked = activeBrands.has(brand);
+      checkbox.setAttribute("aria-label", `Filtrar por ${brand}`);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) activeBrands.add(brand);
+        else activeBrands.delete(brand);
+        visibleLimit = PRODUCTS_PER_PAGE;
+        renderProducts();
+        if (elements.clearBrandFilters) elements.clearBrandFilters.disabled = activeBrands.size === 0;
+      });
+      const name = textElement("span", "category-brand-name", brand);
+      const count = textElement("span", "category-brand-count", String(brandCounts.get(brand)));
+      label.append(checkbox, name, count);
+      container.appendChild(label);
+    });
+    if (elements.clearBrandFilters) elements.clearBrandFilters.disabled = activeBrands.size === 0;
+  }
+
+  function setCategoryMenuOpen(open) {
+    const wrapper = $("categoryNavDropdown");
+    const toggle = elements.categoryMenuToggle;
+    const panel = elements.categoryMenuPanel;
+    if (!wrapper || !toggle || !panel) return;
+    wrapper.classList.toggle("open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    panel.hidden = !open;
+  }
+
   function getVisibleProducts() {
     const query = elements.search.value.trim().toLocaleLowerCase("es");
     const brand = elements.brand.value;
     const category = elements.category.value;
     const visible = products.filter(product => {
       const haystack = productSearchIndex.get(product) || "";
-      return (!query || haystack.includes(query))
-        && (brand === "all" || product.brand === brand)
-        && (category === "all" || product.category === category);
+      const brandMatches = isCategoryPage
+        ? (activeBrands.size === 0 || activeBrands.has(String(product.brand || "").trim()))
+        : (brand === "all" || product.brand === brand);
+      const categoryMatches = isCategoryPage
+        ? normalizeCategory(product.category) === normalizeCategory(activeCategory)
+        : (category === "all" || product.category === category);
+      return (!query || haystack.includes(query)) && brandMatches && categoryMatches;
     });
     switch (elements.sort.value) {
       case "price-asc": visible.sort((a, b) => currentPrice(a) - currentPrice(b)); break;
@@ -229,10 +324,13 @@
     elements.grid.classList.toggle("list-view", productViewMode === "list");
     elements.count.textContent = `${visible.length} ${visible.length === 1 ? "producto" : "productos"}`;
     const hasFilters = Boolean(elements.search.value.trim()) || elements.brand.value !== "all"
-      || elements.category.value !== "all" || elements.sort.value !== "featured";
+      || (!isCategoryPage && elements.category.value !== "all") || elements.sort.value !== "featured" || activeBrands.size > 0;
     if (elements.clearFilters) elements.clearFilters.disabled = !hasFilters;
     if (!visible.length) {
-      elements.grid.appendChild(textElement("div", "empty-state", products.length ? "No encontramos productos con esos filtros." : "No hay productos publicados todavía."));
+      const categoryExists = !isCategoryPage || products.some(product => normalizeCategory(product.category) === normalizeCategory(activeCategory));
+      const emptyMessage = !products.length ? "No hay productos publicados todavía."
+        : (isCategoryPage && !categoryExists ? "Esta categoría no existe o ya no tiene productos publicados." : "No encontramos productos con esos filtros.");
+      elements.grid.appendChild(textElement("div", "empty-state", emptyMessage));
       if (elements.pagination) elements.pagination.hidden = true;
       return;
     }
@@ -520,8 +618,10 @@
   elements.clearFilters?.addEventListener("click", () => {
     elements.search.value = "";
     elements.brand.value = "all";
-    elements.category.value = "all";
+    if (!isCategoryPage) elements.category.value = "all";
     elements.sort.value = "featured";
+    activeBrands.clear();
+    if (isCategoryPage) renderCategoryBrandFilters();
     visibleLimit = PRODUCTS_PER_PAGE;
     renderProducts();
   });
@@ -529,13 +629,31 @@
     visibleLimit += PRODUCTS_PER_PAGE;
     renderProducts();
   });
+  elements.clearBrandFilters?.addEventListener("click", () => {
+    activeBrands.clear();
+    renderCategoryBrandFilters();
+    visibleLimit = PRODUCTS_PER_PAGE;
+    renderProducts();
+  });
+  elements.categoryMenuToggle?.addEventListener("click", () => {
+    const open = elements.categoryMenuToggle.getAttribute("aria-expanded") !== "true";
+    setCategoryMenuOpen(open);
+  });
+  elements.categoryMenuPanel?.addEventListener("click", event => {
+    if (event.target.closest("a")) setCategoryMenuOpen(false);
+  });
+  document.addEventListener("click", event => {
+    if (!event.target.closest("#categoryNavDropdown")) setCategoryMenuOpen(false);
+  });
   elements.viewGrid?.addEventListener("click", () => setProductView("grid"));
   elements.viewList?.addEventListener("click", () => setProductView("list"));
   setProductView(productViewMode);
-  document.addEventListener("keydown", event => { if (event.key === "Escape") closeCart(); });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") { closeCart(); setCategoryMenuOpen(false); }
+  });
   window.addEventListener("storage", event => { if (event.key === CART_KEY) { cart = loadCart(); renderCart(); } });
   $("currentYear").textContent = String(new Date().getFullYear());
-  $("aboutWhatsapp").href = `https://wa.me/${String(config.WHATSAPP_NUMBER || "50660399665").replace(/\D/g, "")}`;
+  if ($("aboutWhatsapp")) $("aboutWhatsapp").href = `https://wa.me/${String(config.WHATSAPP_NUMBER || "50660399665").replace(/\D/g, "")}`;
   loadBuyerInfo();
   renderCart();
   loadProducts();
