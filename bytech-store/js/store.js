@@ -8,8 +8,13 @@
   const PRODUCT_VIEW_KEY = "bytech_product_view";
   const $ = (id) => document.getElementById(id);
   const isCategoryPage = document.body?.dataset.page === "category";
-  const requestedCategory = new URLSearchParams(window.location.search).get("category") || "";
+  const isSearchPage = document.body?.dataset.page === "search";
+  const initialSearchParams = new URLSearchParams(window.location.search);
+  const requestedCategory = initialSearchParams.get("category") || "";
+  const requestedBrand = initialSearchParams.get("brand") || "";
+  const requestedQuery = initialSearchParams.get("q") || "";
   let activeCategory = "";
+  let activeSearchBrand = "";
   const activeBrands = new Set();
   const config = window.BYTECH_CONFIG || {};
   const DEFAULT_SOCIALS = {
@@ -31,7 +36,8 @@
 
   const elements = {
     grid: $("productGrid"), message: $("catalogMessage"), count: $("catalogCount"),
-    search: $("searchInput"), brand: $("brandFilter"), category: $("categoryFilter"), sort: $("sortFilter"),
+    search: $("searchInput"), searchForm: $("searchForm"), searchSuggestions: $("searchSuggestions"),
+    brand: $("brandFilter"), category: $("categoryFilter"), sort: $("sortFilter"),
     clearFilters: $("clearFiltersBtn"), pagination: $("catalogPagination"), shownCount: $("catalogShownCount"),
     loadMore: $("loadMoreProductsBtn"), viewGrid: $("viewGridBtn"), viewList: $("viewListBtn"),
     cartPanel: $("cartPanel"), backdrop: $("cartBackdrop"), cartItems: $("cartItems"),
@@ -97,8 +103,8 @@
       if (error) throw error;
       products = Array.isArray(data) ? data : [];
       products.forEach(product => {
-        const searchable = [product.title, product.slug, product.brand, product.category, product.subtitle, product.description]
-          .filter(Boolean).join(" ").toLocaleLowerCase("es");
+        const searchable = normalizeSearchText([product.title, product.slug, product.brand, product.category, product.subtitle, product.description]
+          .filter(Boolean).join(" "));
         productSearchIndex.set(product, searchable);
       });
       syncCartWithCatalog();
@@ -111,10 +117,19 @@
         if (elements.categoryHeadingName) elements.categoryHeadingName.textContent = label;
         document.title = `${label} | Bytech Costa Rica`;
       }
+      if (isSearchPage) {
+        const categoryMatch = products.find(product => normalizeCategory(product.category) === normalizeCategory(requestedCategory));
+        const brandMatch = products.find(product => normalizeSearchText(product.brand) === normalizeSearchText(requestedBrand));
+        activeCategory = categoryMatch?.category || "";
+        activeSearchBrand = brandMatch?.brand || "";
+        if (activeSearchBrand) activeBrands.add(activeSearchBrand);
+        if (elements.search) elements.search.value = requestedQuery;
+        updateSearchPageHeading();
+      }
       populateBrands();
       populateCategories();
       populateCategoryMenu();
-      if (isCategoryPage) renderCategoryBrandFilters();
+      if (isCategoryPage || isSearchPage) renderCategoryBrandFilters();
       renderProducts();
       if (new URLSearchParams(window.location.search).get("cart") === "1") {
         openCart();
@@ -193,9 +208,25 @@
     if (whatsappLink && $("aboutWhatsapp")) $("aboutWhatsapp").href = whatsappLink;
   }
 
-  function normalizeCategory(value) { return String(value || "").trim().toLocaleLowerCase("es"); }
+  function normalizeCategory(value) { return normalizeSearchText(value); }
+  function normalizeSearchText(value) {
+    return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es")
+      .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  }
+  function matchesAllSearchTerms(haystack, query) {
+    const terms = normalizeSearchText(query).split(" ").filter(Boolean);
+    return terms.every(term => haystack.includes(term));
+  }
   function productsInCurrentCategory() {
-    return isCategoryPage ? products.filter(product => normalizeCategory(product.category) === normalizeCategory(activeCategory)) : products;
+    return (isCategoryPage || (isSearchPage && activeCategory))
+      ? products.filter(product => normalizeCategory(product.category) === normalizeCategory(activeCategory))
+      : products;
+  }
+  function productsInSearchFacetScope() {
+    const scope = productsInCurrentCategory();
+    if (!isSearchPage) return scope;
+    const query = normalizeSearchText(elements.search?.value || "");
+    return query ? scope.filter(product => matchesAllSearchTerms(productSearchIndex.get(product) || "", query)) : scope;
   }
   function populateBrands() {
     const current = elements.brand.value;
@@ -221,7 +252,7 @@
       option.textContent = categoryLabel(category);
       elements.category.appendChild(option);
     });
-    if (isCategoryPage && categories.includes(activeCategory)) elements.category.value = activeCategory;
+    if ((isCategoryPage || isSearchPage) && categories.includes(activeCategory)) elements.category.value = activeCategory;
     else if (categories.includes(current)) elements.category.value = current;
   }
   function categoryLabel(value) {
@@ -251,7 +282,7 @@
     const container = elements.categoryBrandFilters;
     if (!container) return;
     container.replaceChildren();
-    const categoryProducts = productsInCurrentCategory();
+    const categoryProducts = productsInSearchFacetScope();
     const brandCounts = new Map();
     categoryProducts.forEach(product => {
       const brand = String(product.brand || "").trim();
@@ -273,6 +304,7 @@
       checkbox.addEventListener("change", () => {
         if (checkbox.checked) activeBrands.add(brand);
         else activeBrands.delete(brand);
+        if (isSearchPage) updateSearchPageHeading();
         visibleLimit = PRODUCTS_PER_PAGE;
         renderProducts();
         if (elements.clearBrandFilters) elements.clearBrandFilters.disabled = activeBrands.size === 0;
@@ -283,6 +315,180 @@
       container.appendChild(label);
     });
     if (elements.clearBrandFilters) elements.clearBrandFilters.disabled = activeBrands.size === 0;
+  }
+
+  function updateSearchPageHeading() {
+    if (!isSearchPage) return;
+    const query = String(elements.search?.value || "").trim();
+    const category = activeCategory ? categoryLabel(activeCategory) : "";
+    const brand = activeBrands.size === 1 ? [...activeBrands][0] : "";
+    const parts = [brand, category, query].filter(Boolean);
+    const label = parts.length ? parts.join(" · ") : "Todos los productos";
+    if (elements.categoryPageTitle) elements.categoryPageTitle.textContent = query ? `Resultados para “${query}”` : label;
+    if (elements.categoryBreadcrumb) elements.categoryBreadcrumb.textContent = "Resultados";
+    if (elements.categoryHeadingName) elements.categoryHeadingName.textContent = label;
+    const description = query
+      ? "Encontramos productos relacionados con tu búsqueda. Refiná los resultados por marca o categoría."
+      : "Explorá el catálogo completo y utilizá los filtros para encontrar lo que necesitás.";
+    const descriptionNode = $("categoryPageDescription");
+    if (descriptionNode) descriptionNode.textContent = description;
+    document.title = `${query ? `Búsqueda: ${query}` : label} | Bytech Costa Rica`;
+  }
+
+  function editDistance(a, b) {
+    const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      let previous = row[0];
+      row[0] = i;
+      for (let j = 1; j <= b.length; j++) {
+        const saved = row[j];
+        row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
+        previous = saved;
+      }
+    }
+    return row[b.length];
+  }
+
+  function findEntityInQuery(query, entries, labelFor = value => value) {
+    const normalizedQuery = normalizeSearchText(query);
+    const candidates = entries.map(value => ({ value, variants: [...new Set([normalizeSearchText(value), normalizeSearchText(labelFor(value))].filter(Boolean))] }));
+    const phraseMatches = [];
+    candidates.forEach(candidate => candidate.variants.forEach(variant => {
+      if (variant && (` ${normalizedQuery} `).includes(` ${variant} `)) phraseMatches.push({ value: candidate.value, variant });
+    }));
+    if (phraseMatches.length) return phraseMatches.sort((a, b) => b.variant.length - a.variant.length)[0].value;
+    if (normalizedQuery) {
+      const queryTokens = normalizedQuery.split(" ").filter(token => token.length >= 5);
+      const fuzzy = candidates.map(candidate => ({
+        value: candidate.value,
+        distance: Math.min(...queryTokens.flatMap(token => candidate.variants.map(variant =>
+          variant.includes(" ") || variant.length < 5 ? 99 : editDistance(token, variant))))
+      })).filter(item => item.distance <= 2)
+        .sort((a, b) => a.distance - b.distance);
+      if (fuzzy.length && (fuzzy.length === 1 || fuzzy[0].distance < fuzzy[1].distance)) return fuzzy[0].value;
+    }
+    return "";
+  }
+
+  function removePhraseFromQuery(query, phrase) {
+    const tokens = normalizeSearchText(query).split(" ").filter(Boolean);
+    const target = normalizeSearchText(phrase).split(" ").filter(Boolean);
+    if (!target.length || target.length > tokens.length) return tokens.join(" ");
+    const kept = [];
+    for (let i = 0; i < tokens.length;) {
+      const matches = target.every((token, index) => {
+        const actual = tokens[i + index] || "";
+        const fuzzyLimit = token.length >= 8 && actual.length >= 8 ? 2 : 1;
+        return actual === token || (token.length >= 5 && actual.length >= 5 && editDistance(actual, token) <= fuzzyLimit);
+      });
+      if (matches) i += target.length;
+      else kept.push(tokens[i++]);
+    }
+    return kept.join(" ");
+  }
+
+  function commonValue(items, key) {
+    const values = [...new Set(items.map(item => String(item[key] || "").trim()).filter(Boolean))];
+    return values.length === 1 ? values[0] : "";
+  }
+
+  function resolveSearchRoute(rawQuery) {
+    const original = String(rawQuery || "").trim();
+    const normalized = normalizeSearchText(original);
+    const categories = [...new Set(products.map(product => String(product.category || "").trim()).filter(Boolean))];
+    const brands = [...new Set(products.map(product => String(product.brand || "").trim()).filter(Boolean))];
+    let category = findEntityInQuery(normalized, categories, categoryLabel);
+    let brand = findEntityInQuery(normalized, brands);
+    let residual = normalized;
+    if (category) residual = removePhraseFromQuery(residual, categoryLabel(category));
+    if (brand) residual = removePhraseFromQuery(residual, brand);
+
+    // When the query is a model/product name, infer a brand or category only if
+    // every matching product agrees, avoiding guesses from ambiguous results.
+    const queryTokens = residual.split(" ").filter(Boolean);
+    const matching = products.filter(product => {
+      const haystack = productSearchIndex.get(product) || "";
+      const brandMatches = !brand || normalizeSearchText(product.brand) === normalizeSearchText(brand);
+      const categoryMatches = !category || normalizeCategory(product.category) === normalizeCategory(category);
+      return queryTokens.length > 0 && queryTokens.every(token => haystack.includes(token)) && brandMatches && categoryMatches;
+    });
+    if (matching.length && residual) {
+      if (!brand) brand = commonValue(matching, "brand");
+      if (!category) category = commonValue(matching, "category");
+      if (brand) residual = removePhraseFromQuery(residual, brand);
+      if (category) residual = removePhraseFromQuery(residual, categoryLabel(category));
+    }
+
+    const params = new URLSearchParams();
+    if (residual) params.set("q", residual);
+    if (brand) params.set("brand", brand);
+    if (category) params.set("category", category);
+    if (!params.toString() && original) params.set("q", original);
+    return `search.html${params.toString() ? `?${params.toString()}` : ""}`;
+  }
+
+  function navigateToSearch(query = elements.search?.value || "", selected = null) {
+    if (!String(query || "").trim() && !selected) {
+      showToast("Escribí un producto, marca o categoría para buscar.");
+      elements.search?.focus();
+      return;
+    }
+    let destination;
+    if (selected?.type === "category") {
+      destination = `search.html?${new URLSearchParams({ category: selected.value }).toString()}`;
+    } else if (selected?.type === "brand") {
+      destination = `search.html?${new URLSearchParams({ brand: selected.value }).toString()}`;
+    } else if (selected?.type === "product") {
+      let productTerms = String(selected.product.title || "");
+      if (selected.product.brand) productTerms = removePhraseFromQuery(productTerms, selected.product.brand);
+      if (selected.product.category) productTerms = removePhraseFromQuery(productTerms, categoryLabel(selected.product.category));
+      const params = new URLSearchParams();
+      if (productTerms) params.set("q", productTerms);
+      if (selected.product.brand) params.set("brand", selected.product.brand);
+      if (selected.product.category) params.set("category", selected.product.category);
+      destination = `search.html?${params.toString()}`;
+    } else {
+      destination = resolveSearchRoute(query);
+    }
+    window.location.href = destination;
+  }
+
+  function renderSearchSuggestions(rawQuery) {
+    const panel = elements.searchSuggestions;
+    if (!panel || !products.length) return;
+    const query = normalizeSearchText(rawQuery);
+    panel.replaceChildren();
+    if (!query) { panel.hidden = true; return; }
+    const categories = [...new Set(products.map(product => String(product.category || "").trim()).filter(Boolean))]
+      .filter(category => normalizeSearchText(categoryLabel(category)).includes(query) || query.includes(normalizeSearchText(categoryLabel(category))))
+      .slice(0, 3);
+    const brands = [...new Set(products.map(product => String(product.brand || "").trim()).filter(Boolean))]
+      .filter(brand => normalizeSearchText(brand).includes(query) || query.includes(normalizeSearchText(brand)))
+      .slice(0, 3);
+    const productMatches = products.filter(product => matchesAllSearchTerms(productSearchIndex.get(product) || "", query)).slice(0, 5);
+    const appendGroup = (heading, items, type, label) => {
+      if (!items.length) return;
+      panel.appendChild(textElement("div", "search-suggestion-heading", heading));
+      items.forEach(item => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "search-suggestion-option";
+        button.setAttribute("role", "option");
+        button.dataset.suggestionType = type;
+        button.dataset.suggestionValue = type === "product" ? item.slug : item;
+        const primary = textElement("span", "search-suggestion-primary", label(item));
+        const secondary = textElement("small", "search-suggestion-secondary", type === "product" ? `${item.brand || "Bytech"}${item.category ? ` · ${categoryLabel(item.category)}` : ""}` : (type === "brand" ? "Ver todos los productos de esta marca" : "Explorar categoría"));
+        button.append(primary, secondary);
+        panel.appendChild(button);
+      });
+    };
+    appendGroup("CATEGORÍAS", categories, "category", categoryLabel);
+    appendGroup("MARCAS", brands, "brand", value => value);
+    appendGroup("PRODUCTOS", productMatches, "product", product => product.title);
+    if (!panel.childElementCount) {
+      panel.appendChild(textElement("p", "search-suggestion-empty", "Presioná Enter para buscar en todo el catálogo."));
+    }
+    panel.hidden = false;
   }
 
   function setCategoryMenuOpen(open) {
@@ -296,18 +502,18 @@
   }
 
   function getVisibleProducts() {
-    const query = elements.search.value.trim().toLocaleLowerCase("es");
-    const brand = elements.brand.value;
-    const category = elements.category.value;
+    const query = normalizeSearchText(elements.search?.value || "");
+    const brand = elements.brand?.value || "all";
+    const category = elements.category?.value || "all";
     const visible = products.filter(product => {
       const haystack = productSearchIndex.get(product) || "";
-      const brandMatches = isCategoryPage
+      const brandMatches = (isCategoryPage || isSearchPage)
         ? (activeBrands.size === 0 || activeBrands.has(String(product.brand || "").trim()))
         : (brand === "all" || product.brand === brand);
       const categoryMatches = isCategoryPage
         ? normalizeCategory(product.category) === normalizeCategory(activeCategory)
-        : (category === "all" || product.category === category);
-      return (!query || haystack.includes(query)) && brandMatches && categoryMatches;
+        : (category === "all" || normalizeCategory(product.category) === normalizeCategory(category));
+      return (!query || matchesAllSearchTerms(haystack, query)) && brandMatches && categoryMatches;
     });
     switch (elements.sort.value) {
       case "price-asc": visible.sort((a, b) => currentPrice(a) - currentPrice(b)); break;
@@ -323,13 +529,13 @@
     elements.grid.replaceChildren();
     elements.grid.classList.toggle("list-view", productViewMode === "list");
     elements.count.textContent = `${visible.length} ${visible.length === 1 ? "producto" : "productos"}`;
-    const hasFilters = Boolean(elements.search.value.trim()) || elements.brand.value !== "all"
-      || (!isCategoryPage && elements.category.value !== "all") || elements.sort.value !== "featured" || activeBrands.size > 0;
+    const hasFilters = Boolean(elements.search?.value.trim()) || (elements.brand && elements.brand.value !== "all")
+      || (!isCategoryPage && elements.category && elements.category.value !== "all") || elements.sort.value !== "featured" || activeBrands.size > 0;
     if (elements.clearFilters) elements.clearFilters.disabled = !hasFilters;
     if (!visible.length) {
-      const categoryExists = !isCategoryPage || products.some(product => normalizeCategory(product.category) === normalizeCategory(activeCategory));
+      const categoryExists = !(isCategoryPage || (isSearchPage && activeCategory)) || products.some(product => normalizeCategory(product.category) === normalizeCategory(activeCategory));
       const emptyMessage = !products.length ? "No hay productos publicados todavía."
-        : (isCategoryPage && !categoryExists ? "Esta categoría no existe o ya no tiene productos publicados." : "No encontramos productos con esos filtros.");
+        : ((isCategoryPage || isSearchPage) && activeCategory && !categoryExists ? "Esta categoría no existe o ya no tiene productos publicados." : "No encontramos productos con esos filtros. Probá con otra palabra o quitá algún filtro.");
       elements.grid.appendChild(textElement("div", "empty-state", emptyMessage));
       if (elements.pagination) elements.pagination.hidden = true;
       return;
@@ -607,21 +813,54 @@
     searchTimer = setTimeout(() => {
       visibleLimit = PRODUCTS_PER_PAGE;
       renderProducts();
+      renderSearchSuggestions(elements.search.value);
+      if (isSearchPage) updateSearchPageHeading();
+      if (isSearchPage) renderCategoryBrandFilters();
     }, 160);
+  });
+  elements.searchForm?.addEventListener("submit", event => {
+    event.preventDefault();
+    navigateToSearch();
+  });
+  elements.searchSuggestions?.addEventListener("click", event => {
+    const option = event.target.closest("[data-suggestion-type]");
+    if (!option) return;
+    const type = option.dataset.suggestionType;
+    if (type === "product") {
+      const product = products.find(item => item.slug === option.dataset.suggestionValue);
+      if (product) navigateToSearch(product.title, { type: "product", product });
+    } else {
+      navigateToSearch(elements.search.value, { type, value: option.dataset.suggestionValue });
+    }
+  });
+  document.addEventListener("click", event => {
+    if (!event.target.closest("#searchForm")) {
+      if (elements.searchSuggestions) elements.searchSuggestions.hidden = true;
+    }
   });
   [elements.brand, elements.category, elements.sort].forEach(input => {
     input?.addEventListener("change", () => {
+      if (isSearchPage && input === elements.category) {
+        activeCategory = elements.category.value === "all" ? "" : elements.category.value;
+        activeBrands.clear();
+        renderCategoryBrandFilters();
+        updateSearchPageHeading();
+      }
       visibleLimit = PRODUCTS_PER_PAGE;
       renderProducts();
     });
   });
   elements.clearFilters?.addEventListener("click", () => {
-    elements.search.value = "";
-    elements.brand.value = "all";
-    if (!isCategoryPage) elements.category.value = "all";
-    elements.sort.value = "featured";
+    if (elements.search) elements.search.value = "";
+    if (elements.brand) elements.brand.value = "all";
+    if (!isCategoryPage && elements.category) elements.category.value = "all";
+    if (elements.sort) elements.sort.value = "featured";
     activeBrands.clear();
-    if (isCategoryPage) renderCategoryBrandFilters();
+    activeSearchBrand = "";
+    if (isSearchPage) activeCategory = "";
+    if (elements.searchSuggestions) elements.searchSuggestions.hidden = true;
+    if (isCategoryPage || isSearchPage) renderCategoryBrandFilters();
+    if (isSearchPage) updateSearchPageHeading();
     visibleLimit = PRODUCTS_PER_PAGE;
     renderProducts();
   });
@@ -631,7 +870,9 @@
   });
   elements.clearBrandFilters?.addEventListener("click", () => {
     activeBrands.clear();
+    activeSearchBrand = "";
     renderCategoryBrandFilters();
+    if (isSearchPage) updateSearchPageHeading();
     visibleLimit = PRODUCTS_PER_PAGE;
     renderProducts();
   });
@@ -649,7 +890,7 @@
   elements.viewList?.addEventListener("click", () => setProductView("list"));
   setProductView(productViewMode);
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape") { closeCart(); setCategoryMenuOpen(false); }
+    if (event.key === "Escape") { closeCart(); setCategoryMenuOpen(false); if (elements.searchSuggestions) elements.searchSuggestions.hidden = true; }
   });
   window.addEventListener("storage", event => { if (event.key === CART_KEY) { cart = loadCart(); renderCart(); } });
   $("currentYear").textContent = String(new Date().getFullYear());

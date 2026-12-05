@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261205-categorias">
+  <link rel="stylesheet" href="css/styles.css?v=20261205-busqueda-inteligente">
 </head>
 <body data-page="home">
   <div class="announcement">BYTECH COSTA RICA <span>·</span> Tecnología para tu día a día</div>
@@ -85,7 +85,12 @@
       </div>
 
       <div class="catalog-toolbar">
-        <label class="search-box" for="searchInput"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="Buscar productos, modelos o marcas..." autocomplete="off"></label>
+        <form class="search-box search-main-box" id="searchForm" role="search" autocomplete="off">
+          <span aria-hidden="true">⌕</span>
+          <input id="searchInput" name="q" type="search" placeholder="Buscar productos, marcas o categorías..." autocomplete="off" aria-label="Buscar productos, marcas o categorías">
+          <button class="search-submit-button" id="searchSubmitBtn" type="submit">Buscar <span aria-hidden="true">↗</span></button>
+          <div class="search-suggestions" id="searchSuggestions" role="listbox" aria-label="Sugerencias de búsqueda" hidden></div>
+        </form>
         <select id="brandFilter" class="category-select" aria-label="Filtrar por marca">
           <option value="all">Todas las marcas</option>
         </select>
@@ -167,6 +172,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/store.js?v=20261205-categorias"></script>
+  <script src="js/store.js?v=20261205-busqueda-inteligente"></script>
 </body>
 </html>
