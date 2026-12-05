@@ -321,3 +321,27 @@ h1, h2 { font-family: "Space Grotesk", sans-serif; }
 .catalog-option-row button { flex: 0 0 auto; min-height: 28px; padding: 0 8px; border: 1px solid rgba(255,109,126,.25); border-radius: 7px; color: #ff9aa5; background: rgba(255,109,126,.08); font-size: 9px; }
 .catalog-option-row button:disabled { cursor: wait; opacity: .55; }
 @media (max-width: 520px) { .catalog-option-groups { grid-template-columns: 1fr; } }
+
+
+/* Panel de administración compacto: herramientas dentro de secciones desplegables. */
+.admin-disclosure { padding: 0; overflow: hidden; }
+.admin-disclosure-summary { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 17px 20px; list-style: none; cursor: pointer; user-select: none; }
+.admin-disclosure-summary::-webkit-details-marker { display: none; }
+.admin-disclosure-summary::marker { content: ""; }
+.admin-disclosure-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 12px; }
+.admin-disclosure-title { display: grid; gap: 4px; color: var(--text); font: 600 15px "Space Grotesk"; }
+.admin-disclosure-title small { color: var(--muted-2); font: 400 10px "DM Sans"; }
+.admin-disclosure-chevron { width: 10px; height: 10px; flex: 0 0 auto; border-right: 2px solid #91a9bf; border-bottom: 2px solid #91a9bf; transform: rotate(45deg) translateY(-3px); transition: transform .18s ease; }
+.admin-disclosure[open] .admin-disclosure-chevron { transform: rotate(225deg) translate(-2px,-1px); }
+.admin-disclosure-content { padding: 0 20px 19px; border-top: 1px solid rgba(148,173,201,.12); }
+.admin-disclosure-content > .admin-hint:first-child { margin-top: 14px; }
+.admin-disclosure .admin-section-header h2 { margin: 0; }
+.catalog-search { width: 100%; min-height: 35px; margin: 0 0 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: #091726; outline: 0; font-size: 10px; }
+.catalog-search:focus { border-color: var(--accent); }
+.catalog-search::placeholder { color: #71869a; }
+.catalog-option-list { max-height: 220px; }
+@media (max-width: 700px) {
+  .admin-disclosure-summary { min-height: 60px; padding: 15px 16px; }
+  .admin-disclosure-content { padding: 0 16px 16px; }
+  .admin-disclosure-title { font-size: 14px; }
+}

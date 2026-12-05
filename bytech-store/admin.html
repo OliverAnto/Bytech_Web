@@ -106,60 +106,82 @@
         </section>
 
         <aside class="admin-panel">
-          <section class="admin-card">
-            <div class="admin-section-header"><h2>Marcas y categorías</h2></div>
-            <p class="admin-hint">Administrá las opciones creadas para el catálogo. Solo se pueden eliminar las que no estén asignadas a productos.</p>
-            <div class="catalog-option-groups">
-              <div class="catalog-option-group">
-                <h3>Marcas</h3>
-                <div id="brandOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando marcas...</p></div>
+          <details class="admin-card admin-disclosure" id="catalogOptionsDisclosure">
+            <summary class="admin-disclosure-summary">
+              <span class="admin-disclosure-title">Marcas y categorías<small>Administrar, buscar o eliminar opciones</small></span>
+              <span class="admin-disclosure-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="admin-disclosure-content">
+              <p class="admin-hint">Solo se pueden eliminar las marcas o categorías que no estén asignadas a productos.</p>
+              <div class="catalog-option-groups">
+                <div class="catalog-option-group">
+                  <h3>Marcas</h3>
+                  <input id="brandManagementSearch" class="catalog-search" type="search" placeholder="Buscar marca..." autocomplete="off" aria-label="Buscar marca para administrar">
+                  <div id="brandOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando marcas...</p></div>
+                </div>
+                <div class="catalog-option-group">
+                  <h3>Categorías</h3>
+                  <input id="categoryManagementSearch" class="catalog-search" type="search" placeholder="Buscar categoría..." autocomplete="off" aria-label="Buscar categoría para administrar">
+                  <div id="categoryOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando categorías...</p></div>
+                </div>
               </div>
-              <div class="catalog-option-group">
-                <h3>Categorías</h3>
-                <div id="categoryOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando categorías...</p></div>
-              </div>
+              <p id="catalogOptionsStatus" class="admin-status" role="status"></p>
             </div>
-            <p id="catalogOptionsStatus" class="admin-status" role="status"></p>
-          </section>
+          </details>
           <section class="admin-card">
             <div class="admin-section-header"><h2>Catálogo</h2><span id="productTotal" class="back-link">0 productos</span></div>
             <div class="admin-toolbar"><input id="adminSearch" type="search" placeholder="Buscar producto..."><select id="adminStatusFilter" aria-label="Filtrar estado"><option value="all">Todos</option><option value="active">Publicados</option><option value="inactive">Ocultos</option></select></div>
             <div id="adminProductList" class="admin-product-list"><p class="admin-hint">Cargando productos...</p></div>
           </section>
-          <section class="admin-card">
-            <div class="admin-section-header"><h2>Importar y exportar catálogo</h2></div>
-            <p class="admin-hint">Descargá una plantilla, exportá el catálogo o importá un archivo Excel (.xlsx) o CSV. Se incluyen los datos principales, precios, inventario, imágenes y características de cada producto.</p>
-            <div class="admin-import-actions">
-              <button class="admin-button" id="downloadTemplateBtn" type="button">Descargar plantilla</button>
-              <button class="admin-button" id="exportExcelBtn" type="button">Exportar Excel</button>
-              <button class="admin-button" id="exportCsvBtn" type="button">Exportar CSV</button>
+          <details class="admin-card admin-disclosure" id="importCatalogDisclosure">
+            <summary class="admin-disclosure-summary">
+              <span class="admin-disclosure-title">Importar y exportar catálogo<small>Plantillas, Excel y CSV</small></span>
+              <span class="admin-disclosure-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="admin-disclosure-content">
+              <p class="admin-hint">Descargá una plantilla, exportá el catálogo o importá un archivo Excel (.xlsx) o CSV. Se incluyen los datos principales, precios, inventario, imágenes y características de cada producto.</p>
+              <div class="admin-import-actions">
+                <button class="admin-button" id="downloadTemplateBtn" type="button">Descargar plantilla</button>
+                <button class="admin-button" id="exportExcelBtn" type="button">Exportar Excel</button>
+                <button class="admin-button" id="exportCsvBtn" type="button">Exportar CSV</button>
+              </div>
+              <div class="admin-field" style="margin-top:14px"><label for="importFile">Archivo para importar (.xlsx, .xls o .csv)</label><input id="importFile" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"><label class="admin-check-label"><input id="updateExistingImport" type="checkbox"> Actualizar productos cuando el identificador ya exista</label><button class="admin-button primary" id="importProductsBtn" type="button">Importar productos</button><p id="importStatus" class="admin-status" role="status"></p></div>
+              <p class="admin-hint">Si no marcás «Actualizar», los identificadores existentes se omiten para evitar sobrescribir productos por accidente. Las imágenes del archivo deben ser URLs públicas; para imágenes locales, usá la carga de fotografías del formulario.</p>
             </div>
-            <div class="admin-field" style="margin-top:14px"><label for="importFile">Archivo para importar (.xlsx, .xls o .csv)</label><input id="importFile" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"><label class="admin-check-label"><input id="updateExistingImport" type="checkbox"> Actualizar productos cuando el identificador ya exista</label><button class="admin-button primary" id="importProductsBtn" type="button">Importar productos</button><p id="importStatus" class="admin-status" role="status"></p></div>
-            <p class="admin-hint">Si no marcás «Actualizar», los identificadores existentes se omiten para evitar sobrescribir productos por accidente. Las imágenes del archivo deben ser URLs públicas; para imágenes locales, usá la carga de fotografías del formulario.</p>
-          </section>
-          <section class="admin-card">
-            <div class="admin-section-header"><h2>Logo de la tienda</h2></div>
-            <p class="admin-hint">Seleccioná el logo de Bytech para mostrarlo en el encabezado, pie de página, panel de administración y pestaña del navegador.</p>
-            <form id="logoForm" class="admin-form">
-              <div class="admin-field"><label for="logoFile">Archivo del logo (PNG, JPG o WebP)</label><input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp" required><p class="admin-hint">Recomendado: PNG transparente, horizontal y de hasta 5 MB.</p></div>
-              <div class="logo-preview-wrap"><img id="logoPreview" class="logo-preview hidden" alt="Vista previa del logo"><span id="logoPreviewEmpty" class="admin-hint">Todavía no hay un logo cargado.</span></div>
-              <button class="admin-button primary" id="saveLogoBtn" type="submit">Guardar logo</button>
-              <p id="logoStatus" class="admin-status" role="status"></p>
-            </form>
-          </section>
-          <section class="admin-card">
-            <div class="admin-section-header"><h2>Redes sociales</h2></div>
-            <p class="admin-hint">Configurá los enlaces que se mostrarán en el pie de página de la tienda.</p>
-            <form id="socialForm" class="admin-form">
-              <div class="admin-field"><label for="socialFacebook">Facebook</label><input id="socialFacebook" type="url" placeholder="https://facebook.com/tu-marca"></div>
-              <div class="admin-field"><label for="socialInstagram">Instagram</label><input id="socialInstagram" type="url" placeholder="https://instagram.com/tu-marca"></div>
-              <div class="admin-field"><label for="socialTikTok">TikTok</label><input id="socialTikTok" type="url" placeholder="https://tiktok.com/@tu-marca"></div>
-              <div class="admin-field"><label for="socialWhatsapp">WhatsApp</label><input id="socialWhatsapp" type="url" placeholder="https://wa.me/506..." required></div>
-              <div class="admin-field"><label for="socialYoutube">YouTube (opcional)</label><input id="socialYoutube" type="url" placeholder="https://youtube.com/@tu-marca"></div>
-              <button class="admin-button primary" id="saveSocialBtn" type="submit">Guardar redes sociales</button>
-              <p id="socialStatus" class="admin-status" role="status"></p>
-            </form>
-          </section>
+          </details>
+          <details class="admin-card admin-disclosure" id="logoSettingsDisclosure">
+            <summary class="admin-disclosure-summary">
+              <span class="admin-disclosure-title">Actualizar logo de la tienda<small>Cambiar la imagen de marca</small></span>
+              <span class="admin-disclosure-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="admin-disclosure-content">
+              <p class="admin-hint">Seleccioná el logo de Bytech para mostrarlo en el encabezado, pie de página, panel de administración y pestaña del navegador.</p>
+              <form id="logoForm" class="admin-form">
+                <div class="admin-field"><label for="logoFile">Archivo del logo (PNG, JPG o WebP)</label><input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp" required><p class="admin-hint">Recomendado: PNG transparente, horizontal y de hasta 5 MB.</p></div>
+                <div class="logo-preview-wrap"><img id="logoPreview" class="logo-preview hidden" alt="Vista previa del logo"><span id="logoPreviewEmpty" class="admin-hint">Todavía no hay un logo cargado.</span></div>
+                <button class="admin-button primary" id="saveLogoBtn" type="submit">Guardar logo</button>
+                <p id="logoStatus" class="admin-status" role="status"></p>
+              </form>
+            </div>
+          </details>
+          <details class="admin-card admin-disclosure" id="socialSettingsDisclosure">
+            <summary class="admin-disclosure-summary">
+              <span class="admin-disclosure-title">Actualizar redes sociales<small>Editar Facebook, Instagram, TikTok y WhatsApp</small></span>
+              <span class="admin-disclosure-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="admin-disclosure-content">
+              <p class="admin-hint">Configurá los enlaces que se mostrarán en el pie de página de la tienda.</p>
+              <form id="socialForm" class="admin-form">
+                <div class="admin-field"><label for="socialFacebook">Facebook</label><input id="socialFacebook" type="url" placeholder="https://facebook.com/tu-marca"></div>
+                <div class="admin-field"><label for="socialInstagram">Instagram</label><input id="socialInstagram" type="url" placeholder="https://instagram.com/tu-marca"></div>
+                <div class="admin-field"><label for="socialTikTok">TikTok</label><input id="socialTikTok" type="url" placeholder="https://tiktok.com/@tu-marca"></div>
+                <div class="admin-field"><label for="socialWhatsapp">WhatsApp</label><input id="socialWhatsapp" type="url" placeholder="https://wa.me/506..." required></div>
+                <div class="admin-field"><label for="socialYoutube">YouTube (opcional)</label><input id="socialYoutube" type="url" placeholder="https://youtube.com/@tu-marca"></div>
+                <button class="admin-button primary" id="saveSocialBtn" type="submit">Guardar redes sociales</button>
+                <p id="socialStatus" class="admin-status" role="status"></p>
+              </form>
+            </div>
+          </details>
           <section class="admin-card">
             <h2>Información importante</h2>
             <p class="admin-hint">Los productos activos se muestran automáticamente en la tienda. Los productos ocultos permanecen guardados en Supabase, pero no aparecen al público.</p>
@@ -177,6 +199,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/admin.js?v=20261205-borrar-opciones"></script>
+  <script src="js/admin.js?v=20261205-panel-desplegable"></script>
 </body>
 </html>

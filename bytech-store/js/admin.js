@@ -660,6 +660,9 @@
   function renderCatalogOptionList(kind) {
     const container = $(kind === "brand" ? "brandOptionsList" : "categoryOptionsList");
     const options = kind === "brand" ? brands : categories;
+    const search = $(kind === "brand" ? "brandManagementSearch" : "categoryManagementSearch");
+    const query = normalizeName(search?.value || "");
+    const visibleOptions = options.filter(option => !query || normalizeName(option.name).includes(query));
     container.replaceChildren();
 
     if (!options.length) {
@@ -670,7 +673,15 @@
       return;
     }
 
-    options.forEach(option => {
+    if (!visibleOptions.length) {
+      const empty = document.createElement("p");
+      empty.className = "admin-hint";
+      empty.textContent = kind === "brand" ? "No se encontraron marcas con esa búsqueda." : "No se encontraron categorías con esa búsqueda.";
+      container.appendChild(empty);
+      return;
+    }
+
+    visibleOptions.forEach(option => {
       const row = document.createElement("div");
       row.className = "catalog-option-row";
       const info = document.createElement("div");
@@ -1351,6 +1362,8 @@
   });
   $("brandSearch").addEventListener("input", () => populateSelect("brand", true));
   $("categorySearch").addEventListener("input", () => populateSelect("category", true));
+  $("brandManagementSearch").addEventListener("input", () => renderCatalogOptionList("brand"));
+  $("categoryManagementSearch").addEventListener("input", () => renderCatalogOptionList("category"));
   form.slug.addEventListener("input", updateAutoFields);
   [form.normalPrice, form.discountPrice].forEach(input => input.addEventListener("input", calculateDiscount));
 
