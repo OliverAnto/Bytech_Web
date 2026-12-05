@@ -632,3 +632,15 @@ h1, h2 { font-family: "Space Grotesk", sans-serif; }
   body[data-page="search"] .category-toolbar .sort-select { grid-column: 2; }
   body[data-page="search"] .category-toolbar .catalog-reset-button { grid-column: 1 / -1; }
 }
+
+
+/* Filtro de promociones en los resultados de búsqueda. */
+.category-promotion-filter { padding: 14px 0 13px; border-bottom: 1px solid var(--line); }
+.category-promo-title, .category-filter-section-title { margin: 0 0 9px; color: #829db2; font: 800 9px "DM Sans",sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.category-promotion-option { display: flex; align-items: center; gap: 9px; min-height: 43px; cursor: pointer; }
+.category-promotion-option input { width: 15px; height: 15px; flex: 0 0 auto; accent-color: #20d6e6; }
+.category-promotion-copy { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.category-promotion-copy strong { color: #e6f1f8; font-size: 10px; font-weight: 700; }
+.category-promotion-copy small { color: #8298ad; font-size: 9px; }
+.category-promotion-option:has(input:disabled) { opacity: .45; cursor: not-allowed; }
+.category-filter-section-title { margin-top: 14px; }

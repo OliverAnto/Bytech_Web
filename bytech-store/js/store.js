@@ -13,8 +13,10 @@
   const requestedCategory = initialSearchParams.get("category") || "";
   const requestedBrand = initialSearchParams.get("brand") || "";
   const requestedQuery = initialSearchParams.get("q") || "";
+  const requestedPromotion = initialSearchParams.get("promo") === "1";
   let activeCategory = "";
   let activeSearchBrand = "";
+  let activePromotionOnly = requestedPromotion;
   const activeBrands = new Set();
   const config = window.BYTECH_CONFIG || {};
   const DEFAULT_SOCIALS = {
@@ -48,7 +50,8 @@
     categoryMenuToggle: $("categoryMenuToggle"), categoryMenuPanel: $("categoryMenuPanel"),
     categoryBrandFilters: $("categoryBrandFilters"), categoryPageTitle: $("categoryPageTitle"),
     categoryBreadcrumb: $("categoryBreadcrumb"), categoryHeadingName: $("categoryHeadingName"),
-    clearBrandFilters: $("clearBrandFiltersBtn")
+    clearBrandFilters: $("clearBrandFiltersBtn"),
+    promotionFilter: $("promotionFilter"), promotionCount: $("promotionCount")
   };
 
   function safeStorageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
@@ -118,6 +121,8 @@
         document.title = `${label} | Bytech Costa Rica`;
       }
       if (isSearchPage) {
+        activePromotionOnly = requestedPromotion;
+        if (elements.promotionFilter) elements.promotionFilter.checked = activePromotionOnly;
         const categoryMatch = products.find(product => normalizeCategory(product.category) === normalizeCategory(requestedCategory));
         const brandMatch = products.find(product => normalizeSearchText(product.brand) === normalizeSearchText(requestedBrand));
         activeCategory = categoryMatch?.category || "";
@@ -228,6 +233,18 @@
     const query = normalizeSearchText(elements.search?.value || "");
     return query ? scope.filter(product => matchesAllSearchTerms(productSearchIndex.get(product) || "", query)) : scope;
   }
+  function updatePromotionFilterCount() {
+    if (!elements.promotionCount) return;
+    const scope = productsInSearchFacetScope().filter(product =>
+      activeBrands.size === 0 || activeBrands.has(String(product.brand || "").trim())
+    );
+    const count = scope.filter(product => pricingFor(product).hasDiscount).length;
+    elements.promotionCount.textContent = String(count);
+    if (elements.promotionFilter) {
+      elements.promotionFilter.checked = activePromotionOnly;
+      elements.promotionFilter.disabled = count === 0 && !activePromotionOnly;
+    }
+  }
   function populateBrands() {
     const current = elements.brand.value;
     const brands = [...new Set(productsInCurrentCategory().map(product => String(product.brand || "").trim()).filter(Boolean))]
@@ -322,14 +339,16 @@
     const query = String(elements.search?.value || "").trim();
     const category = activeCategory ? categoryLabel(activeCategory) : "";
     const brand = activeBrands.size === 1 ? [...activeBrands][0] : "";
-    const parts = [brand, category, query].filter(Boolean);
+    const parts = [brand, category, query, activePromotionOnly ? "En promoción" : ""].filter(Boolean);
     const label = parts.length ? parts.join(" · ") : "Todos los productos";
     if (elements.categoryPageTitle) elements.categoryPageTitle.textContent = query ? `Resultados para “${query}”` : label;
     if (elements.categoryBreadcrumb) elements.categoryBreadcrumb.textContent = "Resultados";
     if (elements.categoryHeadingName) elements.categoryHeadingName.textContent = label;
-    const description = query
-      ? "Encontramos productos relacionados con tu búsqueda. Refiná los resultados por marca o categoría."
-      : "Explorá el catálogo completo y utilizá los filtros para encontrar lo que necesitás.";
+    const description = activePromotionOnly
+      ? "Mostramos productos con descuento. Podés combinar esta selección con los filtros de marca y categoría."
+      : (query
+        ? "Encontramos productos relacionados con tu búsqueda. Refiná los resultados por marca o categoría."
+        : "Explorá el catálogo completo y utilizá los filtros para encontrar lo que necesitás.");
     const descriptionNode = $("categoryPageDescription");
     if (descriptionNode) descriptionNode.textContent = description;
     document.title = `${query ? `Búsqueda: ${query}` : label} | Bytech Costa Rica`;
@@ -423,6 +442,7 @@
     if (residual) params.set("q", residual);
     if (brand) params.set("brand", brand);
     if (category) params.set("category", category);
+    if (activePromotionOnly) params.set("promo", "1");
     if (!params.toString() && original) params.set("q", original);
     return `search.html${params.toString() ? `?${params.toString()}` : ""}`;
   }
@@ -435,9 +455,13 @@
     }
     let destination;
     if (selected?.type === "category") {
-      destination = `search.html?${new URLSearchParams({ category: selected.value }).toString()}`;
+      const params = new URLSearchParams({ category: selected.value });
+      if (activePromotionOnly) params.set("promo", "1");
+      destination = `search.html?${params.toString()}`;
     } else if (selected?.type === "brand") {
-      destination = `search.html?${new URLSearchParams({ brand: selected.value }).toString()}`;
+      const params = new URLSearchParams({ brand: selected.value });
+      if (activePromotionOnly) params.set("promo", "1");
+      destination = `search.html?${params.toString()}`;
     } else if (selected?.type === "product") {
       let productTerms = String(selected.product.title || "");
       if (selected.product.brand) productTerms = removePhraseFromQuery(productTerms, selected.product.brand);
@@ -446,11 +470,14 @@
       if (productTerms) params.set("q", productTerms);
       if (selected.product.brand) params.set("brand", selected.product.brand);
       if (selected.product.category) params.set("category", selected.product.category);
+      if (activePromotionOnly) params.set("promo", "1");
       destination = `search.html?${params.toString()}`;
     } else {
       destination = resolveSearchRoute(query);
     }
-    window.location.href = destination;
+    // Resolve relative to the current page so GitHub Pages project paths (/repo/) work.
+    const target = new URL(destination, document.baseURI);
+    window.location.assign(target.href);
   }
 
   function renderSearchSuggestions(rawQuery) {
@@ -513,7 +540,8 @@
       const categoryMatches = isCategoryPage
         ? normalizeCategory(product.category) === normalizeCategory(activeCategory)
         : (category === "all" || normalizeCategory(product.category) === normalizeCategory(category));
-      return (!query || matchesAllSearchTerms(haystack, query)) && brandMatches && categoryMatches;
+      const promotionMatches = !activePromotionOnly || pricingFor(product).hasDiscount;
+      return (!query || matchesAllSearchTerms(haystack, query)) && brandMatches && categoryMatches && promotionMatches;
     });
     switch (elements.sort.value) {
       case "price-asc": visible.sort((a, b) => currentPrice(a) - currentPrice(b)); break;
@@ -524,13 +552,15 @@
     return visible;
   }
   function renderProducts() {
+    updatePromotionFilterCount();
     const visible = getVisibleProducts();
     const shown = Math.min(visible.length, visibleLimit);
     elements.grid.replaceChildren();
     elements.grid.classList.toggle("list-view", productViewMode === "list");
     elements.count.textContent = `${visible.length} ${visible.length === 1 ? "producto" : "productos"}`;
     const hasFilters = Boolean(elements.search?.value.trim()) || (elements.brand && elements.brand.value !== "all")
-      || (!isCategoryPage && elements.category && elements.category.value !== "all") || elements.sort.value !== "featured" || activeBrands.size > 0;
+      || (!isCategoryPage && elements.category && elements.category.value !== "all") || elements.sort.value !== "featured"
+      || activeBrands.size > 0 || activePromotionOnly;
     if (elements.clearFilters) elements.clearFilters.disabled = !hasFilters;
     if (!visible.length) {
       const categoryExists = !(isCategoryPage || (isSearchPage && activeCategory)) || products.some(product => normalizeCategory(product.category) === normalizeCategory(activeCategory));
@@ -857,7 +887,14 @@
     if (elements.sort) elements.sort.value = "featured";
     activeBrands.clear();
     activeSearchBrand = "";
-    if (isSearchPage) activeCategory = "";
+    activePromotionOnly = false;
+    if (elements.promotionFilter) elements.promotionFilter.checked = false;
+    if (isSearchPage) {
+      activeCategory = "";
+      const url = new URL(window.location.href);
+      ["q", "brand", "category", "promo"].forEach(key => url.searchParams.delete(key));
+      window.history.replaceState({}, "", url.href);
+    }
     if (elements.searchSuggestions) elements.searchSuggestions.hidden = true;
     if (isCategoryPage || isSearchPage) renderCategoryBrandFilters();
     if (isSearchPage) updateSearchPageHeading();
@@ -867,6 +904,19 @@
   elements.loadMore?.addEventListener("click", () => {
     visibleLimit += PRODUCTS_PER_PAGE;
     renderProducts();
+  });
+  elements.promotionFilter?.addEventListener("change", () => {
+    activePromotionOnly = elements.promotionFilter.checked;
+    visibleLimit = PRODUCTS_PER_PAGE;
+    if (isSearchPage) updateSearchPageHeading();
+    renderProducts();
+    // Keep the selected filter shareable and persistent on refresh.
+    if (isSearchPage) {
+      const url = new URL(window.location.href);
+      if (activePromotionOnly) url.searchParams.set("promo", "1");
+      else url.searchParams.delete("promo");
+      window.history.replaceState({}, "", url.href);
+    }
   });
   elements.clearBrandFilters?.addEventListener("click", () => {
     activeBrands.clear();
