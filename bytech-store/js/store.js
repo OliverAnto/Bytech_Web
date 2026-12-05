@@ -114,6 +114,8 @@
       if (isCategoryPage) {
         const match = products.find(product => normalizeCategory(product.category) === normalizeCategory(requestedCategory));
         activeCategory = match?.category || requestedCategory;
+        activePromotionOnly = requestedPromotion;
+        if (elements.promotionFilter) elements.promotionFilter.checked = activePromotionOnly;
         const label = categoryLabel(activeCategory || "Categoría");
         if (elements.categoryPageTitle) elements.categoryPageTitle.textContent = label;
         if (elements.categoryBreadcrumb) elements.categoryBreadcrumb.textContent = label;
@@ -122,13 +124,36 @@
       }
       if (isSearchPage) {
         activePromotionOnly = requestedPromotion;
+
+        // Cuando el formulario nativo envía únicamente q=..., reconocer la marca
+        // y/o categoría en esta página. Así la navegación no depende de JavaScript
+        // en la página anterior y el usuario siempre llega a search.html.
+        let resolvedQuery = requestedQuery;
+        let resolvedBrand = requestedBrand;
+        let resolvedCategory = requestedCategory;
+        if (requestedQuery && !requestedBrand && !requestedCategory) {
+          const inferredUrl = new URL(resolveSearchRoute(requestedQuery), window.location.href);
+          const inferred = inferredUrl.searchParams;
+          resolvedQuery = inferred.get("q") || "";
+          resolvedBrand = inferred.get("brand") || "";
+          resolvedCategory = inferred.get("category") || "";
+
+          const canonicalUrl = new URL(window.location.href);
+          ["q", "brand", "category"].forEach(key => canonicalUrl.searchParams.delete(key));
+          if (resolvedQuery) canonicalUrl.searchParams.set("q", resolvedQuery);
+          if (resolvedBrand) canonicalUrl.searchParams.set("brand", resolvedBrand);
+          if (resolvedCategory) canonicalUrl.searchParams.set("category", resolvedCategory);
+          if (requestedPromotion) canonicalUrl.searchParams.set("promo", "1");
+          window.history.replaceState({}, "", canonicalUrl.href);
+        }
+
         if (elements.promotionFilter) elements.promotionFilter.checked = activePromotionOnly;
-        const categoryMatch = products.find(product => normalizeCategory(product.category) === normalizeCategory(requestedCategory));
-        const brandMatch = products.find(product => normalizeSearchText(product.brand) === normalizeSearchText(requestedBrand));
-        activeCategory = categoryMatch?.category || "";
-        activeSearchBrand = brandMatch?.brand || "";
+        const categoryMatch = products.find(product => normalizeCategory(product.category) === normalizeCategory(resolvedCategory));
+        const brandMatch = products.find(product => normalizeSearchText(product.brand) === normalizeSearchText(resolvedBrand));
+        activeCategory = categoryMatch?.category || resolvedCategory || "";
+        activeSearchBrand = brandMatch?.brand || resolvedBrand || "";
         if (activeSearchBrand) activeBrands.add(activeSearchBrand);
-        if (elements.search) elements.search.value = requestedQuery;
+        if (elements.search) elements.search.value = resolvedQuery;
         updateSearchPageHeading();
       }
       populateBrands();
@@ -243,6 +268,8 @@
     if (elements.promotionFilter) {
       elements.promotionFilter.checked = activePromotionOnly;
       elements.promotionFilter.disabled = count === 0 && !activePromotionOnly;
+      const promotionSection = elements.promotionFilter.closest(".category-promotion-filter");
+      if (promotionSection) promotionSection.hidden = count === 0 && !activePromotionOnly;
     }
   }
   function populateBrands() {
@@ -848,10 +875,8 @@
       if (isSearchPage) renderCategoryBrandFilters();
     }, 160);
   });
-  elements.searchForm?.addEventListener("submit", event => {
-    event.preventDefault();
-    navigateToSearch();
-  });
+  // Los formularios usan GET nativo (action="search.html", method="get").
+  // Enter y el botón de lupa redirigen incluso si este archivo no carga o falla.
   elements.searchSuggestions?.addEventListener("click", event => {
     const option = event.target.closest("[data-suggestion-type]");
     if (!option) return;
@@ -894,6 +919,10 @@
       const url = new URL(window.location.href);
       ["q", "brand", "category", "promo"].forEach(key => url.searchParams.delete(key));
       window.history.replaceState({}, "", url.href);
+    } else if (isCategoryPage) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("promo");
+      window.history.replaceState({}, "", url.href);
     }
     if (elements.searchSuggestions) elements.searchSuggestions.hidden = true;
     if (isCategoryPage || isSearchPage) renderCategoryBrandFilters();
@@ -911,7 +940,7 @@
     if (isSearchPage) updateSearchPageHeading();
     renderProducts();
     // Keep the selected filter shareable and persistent on refresh.
-    if (isSearchPage) {
+    if (isSearchPage || isCategoryPage) {
       const url = new URL(window.location.href);
       if (activePromotionOnly) url.searchParams.set("promo", "1");
       else url.searchParams.delete("promo");
