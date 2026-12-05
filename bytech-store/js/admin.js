@@ -26,6 +26,7 @@
   let previewItems = [];
   let previewObjectUrls = [];
   let logoObjectUrl = "";
+  let editingCatalogOption = null;
 
   const fields = ["slug", "title", "brand", "category", "normalPrice", "discountPrice", "stock", "status", "badge", "subtitle", "description", "image", "galleryBase"];
   const form = Object.fromEntries(fields.map(id => [id, $(id)]));
@@ -686,21 +687,78 @@
       row.className = "catalog-option-row";
       const info = document.createElement("div");
       info.className = "catalog-option-info";
-      const name = document.createElement("strong");
-      name.textContent = kind === "category" ? categoryOptionLabel(option.name) : option.name;
       const usage = countProductsUsingOption(kind, option);
       const meta = document.createElement("small");
       meta.textContent = usage
         ? `En uso por ${usage} ${usage === 1 ? "producto" : "productos"}`
         : "Sin productos asociados";
+
+      const isEditing = editingCatalogOption?.kind === kind && editingCatalogOption?.id === option.id;
+      if (isEditing) {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "catalog-rename-input";
+        input.value = option.name;
+        input.maxLength = 80;
+        input.setAttribute("aria-label", `Nuevo nombre para ${kind === "brand" ? "la marca" : "la categoría"}`);
+        input.addEventListener("keydown", event => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            const save = row.querySelector('[data-action="save"]');
+            if (save) void updateCatalogOption(kind, option, input, save);
+          } else if (event.key === "Escape") {
+            editingCatalogOption = null;
+            renderCatalogOptionList(kind);
+          }
+        });
+        info.append(input, meta);
+
+        const actions = document.createElement("div");
+        actions.className = "catalog-option-actions";
+        const save = document.createElement("button");
+        save.type = "button";
+        save.className = "catalog-option-save";
+        save.dataset.action = "save";
+        save.textContent = "Guardar";
+        save.addEventListener("click", () => { void updateCatalogOption(kind, option, input, save); });
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "catalog-option-cancel";
+        cancel.textContent = "Cancelar";
+        cancel.addEventListener("click", () => {
+          editingCatalogOption = null;
+          renderCatalogOptionList(kind);
+        });
+        actions.append(save, cancel);
+        row.append(info, actions);
+        container.appendChild(row);
+        requestAnimationFrame(() => { input.focus(); input.select(); });
+        return;
+      }
+
+      const name = document.createElement("strong");
+      name.textContent = kind === "category" ? categoryOptionLabel(option.name) : option.name;
       info.append(name, meta);
 
+      const actions = document.createElement("div");
+      actions.className = "catalog-option-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "catalog-option-edit";
+      edit.textContent = "Editar";
+      edit.setAttribute("aria-label", `Editar ${kind === "brand" ? "marca" : "categoría"} ${option.name}`);
+      edit.addEventListener("click", () => {
+        editingCatalogOption = { kind, id: option.id };
+        renderCatalogOptionList(kind);
+      });
       const remove = document.createElement("button");
       remove.type = "button";
+      remove.className = "catalog-option-remove";
       remove.textContent = "Eliminar";
       remove.setAttribute("aria-label", `Eliminar ${kind === "brand" ? "marca" : "categoría"} ${option.name}`);
       remove.addEventListener("click", () => { void deleteCatalogOption(kind, option, remove); });
-      row.append(info, remove);
+      actions.append(edit, remove);
+      row.append(info, actions);
       container.appendChild(row);
     });
   }
@@ -708,6 +766,99 @@
   function renderCatalogOptions() {
     renderCatalogOptionList("brand");
     renderCatalogOptionList("category");
+  }
+
+  async function updateCatalogOption(kind, option, input, button) {
+    const label = kind === "brand" ? "marca" : "categoría";
+    const table = kind === "brand" ? "brands" : "categories";
+    const field = kind === "brand" ? "brand" : "category";
+    const foreignKey = kind === "brand" ? "brand_id" : "category_id";
+    const collection = kind === "brand" ? brands : categories;
+    const oldName = option.name;
+    const newName = String(input.value || "").trim().replace(/\s+/g, " ");
+    const newKey = normalizeName(newName);
+
+    if (!newName || !newKey) {
+      status("catalogOptionsStatus", `Escribí un nombre válido para la ${label}.`, "error");
+      input.focus();
+      return;
+    }
+    if (newName.length > 80) {
+      status("catalogOptionsStatus", `El nombre de la ${label} no puede superar 80 caracteres.`, "error");
+      input.focus();
+      return;
+    }
+    const duplicate = collection.find(item => item.id !== option.id && normalizeName(item.name) === newKey);
+    if (duplicate) {
+      status("catalogOptionsStatus", `Ya existe otra ${label} con el nombre «${duplicate.name}».`, "error");
+      input.focus();
+      return;
+    }
+    if (newName === oldName) {
+      editingCatalogOption = null;
+      renderCatalogOptionList(kind);
+      status("catalogOptionsStatus", "No hubo cambios en el nombre.");
+      return;
+    }
+
+    setBusy(button, true, "Guardando...");
+    status("catalogOptionsStatus", `Actualizando la ${label} y sus productos asociados...`);
+    let catalogUpdated = false;
+    try {
+      // El trigger de Supabase normaliza name y actualiza normalized_key.
+      const { error: catalogError } = await db.from(table)
+        .update({ name: newName })
+        .eq("id", option.id);
+      if (catalogError) {
+        if (catalogError.code === "23505") throw new Error(`Ya existe una ${label} con ese nombre.`);
+        throw catalogError;
+      }
+      catalogUpdated = true;
+
+      // Los productos mantienen un campo de texto para mostrar el nombre en la tienda.
+      // Este UPDATE hace que todos los vinculados reflejen el nuevo nombre.
+      const { error: productsError } = await db.from("products")
+        .update({ [field]: newName })
+        .eq(foreignKey, option.id);
+      if (productsError) throw productsError;
+
+      option.name = newName;
+      collection.sort((a, b) => a.name.localeCompare(b.name, "es"));
+      products.forEach(product => {
+        if (normalizeName(product[field]) === normalizeName(oldName)) product[field] = newName;
+      });
+
+      const selected = $(kind);
+      if (normalizeName(selected.value) === normalizeName(oldName)) selected.value = newName;
+      const search = $(kind === "brand" ? "brandSearch" : "categorySearch");
+      if (search && normalizeName(search.value) === normalizeName(oldName)) search.value = "";
+      const managementSearch = $(kind === "brand" ? "brandManagementSearch" : "categoryManagementSearch");
+      if (managementSearch) managementSearch.value = "";
+      populateSelect(kind);
+      if (selected.value === newName) selected.value = newName;
+      if (kind === "category") updateAutoFields();
+
+      editingCatalogOption = null;
+      renderCatalogOptions();
+      status("catalogOptionsStatus", `La ${label} se renombró a «${newName}» y se actualizaron sus productos asociados.`, "success");
+    } catch (error) {
+      console.error(error);
+      if (catalogUpdated) {
+        // Revertir el nombre del catálogo si la actualización de productos falla.
+        const { error: rollbackError } = await db.from(table).update({ name: oldName }).eq("id", option.id);
+        if (rollbackError) {
+          status("catalogOptionsStatus", `No se completó el cambio. El catálogo cambió, pero no se pudo revertir automáticamente: ${rollbackError.message || "error desconocido"}. Revisá la marca/categoría «${oldName}».`, "error");
+        } else {
+          status("catalogOptionsStatus", `No se pudo actualizar los productos. Se restauró el nombre original «${oldName}». ${error.message || ""}`, "error");
+        }
+      } else {
+        status("catalogOptionsStatus", error.message || `No se pudo renombrar la ${label}.`, "error");
+      }
+    } finally {
+      editingCatalogOption = null;
+      setBusy(button, false);
+      renderCatalogOptionList(kind);
+    }
   }
 
   async function deleteCatalogOption(kind, option, button) {
@@ -735,6 +886,7 @@
 
       const index = collection.findIndex(item => item.id === option.id);
       if (index >= 0) collection.splice(index, 1);
+      if (editingCatalogOption?.id === option.id) editingCatalogOption = null;
       const select = $(kind);
       if (normalizeName(select.value) === normalizeName(option.name)) select.value = "";
       const search = $(kind === "brand" ? "brandSearch" : "categorySearch");

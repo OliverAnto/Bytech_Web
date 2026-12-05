@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261203-catalogo-simple">
+  <link rel="stylesheet" href="css/styles.css?v=20261205-tienda-pro">
 </head>
 <body>
   <div class="announcement">BYTECH COSTA RICA <span>·</span> Tecnología para tu día a día</div>
@@ -55,6 +55,7 @@
     <section class="benefits" aria-label="Beneficios">
       <div><span class="benefit-icon">✦</span><span><strong>Productos seleccionados</strong><small>Calidad y funcionalidad</small></span></div>
       <div><span class="benefit-icon">◷</span><span><strong>Atención personalizada</strong><small>Te asesoramos por WhatsApp</small></span></div>
+      <div><span class="benefit-icon">↗</span><span><strong>Envíos a todo el país</strong><small>Coordinamos tu entrega</small></span></div>
       <div><span class="benefit-icon">₡</span><span><strong>Precios en colones</strong><small>Compra desde Costa Rica</small></span></div>
     </section>
 
@@ -63,13 +64,16 @@
         <div>
           <p class="eyebrow">CATÁLOGO BYTECH</p>
           <h2>Encontrá tu próximo <span>upgrade.</span></h2>
-          <p class="section-subtitle">Explorá nuestros productos y agregá tus favoritos al carrito.</p>
+          <p class="section-subtitle">Encontrá lo que buscás por marca, categoría o modelo y elegí tus favoritos.</p>
         </div>
         <div class="catalog-count" id="catalogCount">Cargando catálogo...</div>
       </div>
 
       <div class="catalog-toolbar">
-        <label class="search-box" for="searchInput"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="Buscar productos..." autocomplete="off"></label>
+        <label class="search-box" for="searchInput"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="Buscar productos, modelos o marcas..." autocomplete="off"></label>
+        <select id="brandFilter" class="category-select" aria-label="Filtrar por marca">
+          <option value="all">Todas las marcas</option>
+        </select>
         <select id="categoryFilter" class="category-select" aria-label="Filtrar por categoría">
           <option value="all">Todas las categorías</option>
         </select>
@@ -79,6 +83,7 @@
           <option value="price-desc">Precio: mayor a menor</option>
           <option value="name">Nombre: A–Z</option>
         </select>
+        <button id="clearFiltersBtn" class="catalog-reset-button" type="button" aria-label="Limpiar búsqueda y filtros">Limpiar</button>
       </div>
 
       <div class="product-grid" id="productGrid" aria-live="polite">
@@ -145,6 +150,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/store.js?v=20261203-catalogo-simple"></script>
+  <script src="js/store.js?v=20261205-filtro-marca"></script>
 </body>
 </html>

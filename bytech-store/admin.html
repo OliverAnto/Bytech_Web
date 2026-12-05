@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261203-catalogo-simple">
+  <link rel="stylesheet" href="css/styles.css?v=20261205-tienda-pro">
 </head>
 <body class="admin-body">
   <main class="admin-shell">
@@ -108,11 +108,11 @@
         <aside class="admin-panel">
           <details class="admin-card admin-disclosure" id="catalogOptionsDisclosure">
             <summary class="admin-disclosure-summary">
-              <span class="admin-disclosure-title">Marcas y categorías<small>Administrar, buscar o eliminar opciones</small></span>
+              <span class="admin-disclosure-title">Marcas y categorías<small>Crear, renombrar, buscar o eliminar opciones</small></span>
               <span class="admin-disclosure-chevron" aria-hidden="true"></span>
             </summary>
             <div class="admin-disclosure-content">
-              <p class="admin-hint">Solo se pueden eliminar las marcas o categorías que no estén asignadas a productos.</p>
+              <p class="admin-hint">Podés cambiar el nombre de una marca o categoría y el cambio se aplicará a sus productos. Para eliminarla, primero debe estar libre de productos asociados.</p>
               <div class="catalog-option-groups">
                 <div class="catalog-option-group">
                   <h3>Marcas</h3>
@@ -199,6 +199,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/admin.js?v=20261205-panel-desplegable"></script>
+  <script src="js/admin.js?v=20261205-renombrar-catalogo"></script>
 </body>
 </html>

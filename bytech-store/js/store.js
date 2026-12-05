@@ -21,7 +21,8 @@
 
   const elements = {
     grid: $("productGrid"), message: $("catalogMessage"), count: $("catalogCount"),
-    search: $("searchInput"), category: $("categoryFilter"), sort: $("sortFilter"),
+    search: $("searchInput"), brand: $("brandFilter"), category: $("categoryFilter"), sort: $("sortFilter"),
+    clearFilters: $("clearFiltersBtn"),
     cartPanel: $("cartPanel"), backdrop: $("cartBackdrop"), cartItems: $("cartItems"),
     cartEmpty: $("cartEmpty"), cartCheckout: $("cartCheckout"), cartCount: $("cartCount"),
     headerCartCount: $("headerCartCount"), cartHeaderCount: $("cartHeaderCount"),
@@ -81,6 +82,7 @@
       if (error) throw error;
       products = Array.isArray(data) ? data : [];
       syncCartWithCatalog();
+      populateBrands();
       populateCategories();
       renderProducts();
       if (new URLSearchParams(window.location.search).get("cart") === "1") {
@@ -159,6 +161,20 @@
     if (whatsappLink && $("aboutWhatsapp")) $("aboutWhatsapp").href = whatsappLink;
   }
 
+  function populateBrands() {
+    const current = elements.brand.value;
+    const brands = [...new Set(products.map(product => String(product.brand || "").trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "es"));
+    elements.brand.innerHTML = '<option value="all">Todas las marcas</option>';
+    brands.forEach(brand => {
+      const option = document.createElement("option");
+      option.value = brand;
+      option.textContent = brand;
+      elements.brand.appendChild(option);
+    });
+    if (brands.includes(current)) elements.brand.value = current;
+  }
+
   function populateCategories() {
     const current = elements.category.value;
     const categories = [...new Set(products.map(p => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
@@ -177,10 +193,13 @@
   }
   function getVisibleProducts() {
     const query = elements.search.value.trim().toLocaleLowerCase("es");
+    const brand = elements.brand.value;
     const category = elements.category.value;
     const visible = products.filter(product => {
       const haystack = [product.title, product.slug, product.brand, product.category, product.subtitle, product.description].join(" ").toLocaleLowerCase("es");
-      return (!query || haystack.includes(query)) && (category === "all" || product.category === category);
+      return (!query || haystack.includes(query))
+        && (brand === "all" || product.brand === brand)
+        && (category === "all" || product.category === category);
     });
     switch (elements.sort.value) {
       case "price-asc": visible.sort((a, b) => currentPrice(a) - currentPrice(b)); break;
@@ -194,6 +213,9 @@
     const visible = getVisibleProducts();
     elements.grid.replaceChildren();
     elements.count.textContent = `${visible.length} ${visible.length === 1 ? "producto" : "productos"}`;
+    const hasFilters = Boolean(elements.search.value.trim()) || elements.brand.value !== "all"
+      || elements.category.value !== "all" || elements.sort.value !== "featured";
+    if (elements.clearFilters) elements.clearFilters.disabled = !hasFilters;
     if (!visible.length) {
       elements.grid.appendChild(textElement("div", "empty-state", products.length ? "No encontramos productos con esos filtros." : "No hay productos publicados todavía."));
       return;
@@ -443,7 +465,17 @@
   $("clearCartBtn").addEventListener("click", clearCart);
   $("whatsappCheckoutBtn").addEventListener("click", sendWhatsAppOrder);
   [elements.buyerName, elements.buyerPhone, elements.buyerAddress].forEach(input => input.addEventListener("input", saveBuyerInfo));
-  [elements.search, elements.category, elements.sort].forEach(input => input.addEventListener("input", renderProducts));
+  [elements.search, elements.brand, elements.category, elements.sort].forEach(input => {
+    input.addEventListener("input", renderProducts);
+    input.addEventListener("change", renderProducts);
+  });
+  elements.clearFilters?.addEventListener("click", () => {
+    elements.search.value = "";
+    elements.brand.value = "all";
+    elements.category.value = "all";
+    elements.sort.value = "featured";
+    renderProducts();
+  });
   document.addEventListener("keydown", event => { if (event.key === "Escape") closeCart(); });
   window.addEventListener("storage", event => { if (event.key === CART_KEY) { cart = loadCart(); renderCart(); } });
   $("currentYear").textContent = String(new Date().getFullYear());
