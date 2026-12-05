@@ -128,11 +128,17 @@
               <p id="catalogOptionsStatus" class="admin-status" role="status"></p>
             </div>
           </details>
-          <section class="admin-card">
-            <div class="admin-section-header"><h2>Catálogo</h2><span id="productTotal" class="back-link">0 productos</span></div>
-            <div class="admin-toolbar"><input id="adminSearch" type="search" placeholder="Buscar producto..."><select id="adminStatusFilter" aria-label="Filtrar estado"><option value="all">Todos</option><option value="active">Publicados</option><option value="inactive">Ocultos</option></select></div>
-            <div id="adminProductList" class="admin-product-list"><p class="admin-hint">Cargando productos...</p></div>
-          </section>
+          <details class="admin-card admin-disclosure" id="adminCatalogDisclosure">
+            <summary class="admin-disclosure-summary">
+              <span class="admin-disclosure-title">Catálogo<small>Buscar, filtrar y administrar los productos existentes</small></span>
+              <span class="admin-disclosure-meta" id="productTotal">0 productos</span>
+              <span class="admin-disclosure-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="admin-disclosure-content">
+              <div class="admin-toolbar"><input id="adminSearch" type="search" placeholder="Buscar producto..." aria-label="Buscar producto"><select id="adminStatusFilter" aria-label="Filtrar estado"><option value="all">Todos</option><option value="active">Publicados</option><option value="inactive">Ocultos</option></select></div>
+              <div id="adminProductList" class="admin-product-list"><p class="admin-hint">Cargando productos...</p></div>
+            </div>
+          </details>
           <details class="admin-card admin-disclosure" id="importCatalogDisclosure">
             <summary class="admin-disclosure-summary">
               <span class="admin-disclosure-title">Importar y exportar catálogo<small>Plantillas, Excel y CSV</small></span>
@@ -199,6 +205,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/admin.js?v=20261205-renombrar-catalogo"></script>
+  <script src="js/admin.js?v=20261205-catalogo-desplegable"></script>
 </body>
 </html>

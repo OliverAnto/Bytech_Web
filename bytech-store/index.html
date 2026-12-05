@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261205-tienda-pro">
+  <link rel="stylesheet" href="css/styles.css?v=20261205-catalogo-vista">
 </head>
 <body>
   <div class="announcement">BYTECH COSTA RICA <span>·</span> Tecnología para tu día a día</div>
@@ -66,7 +66,13 @@
           <h2>Encontrá tu próximo <span>upgrade.</span></h2>
           <p class="section-subtitle">Encontrá lo que buscás por marca, categoría o modelo y elegí tus favoritos.</p>
         </div>
-        <div class="catalog-count" id="catalogCount">Cargando catálogo...</div>
+        <div class="catalog-heading-actions">
+          <div class="product-view-switch" role="group" aria-label="Vista de productos">
+            <button class="product-view-button is-active" id="viewGridBtn" type="button" data-view="grid" aria-label="Vista de cuadrícula" aria-pressed="true" title="Vista de cuadrícula"><span aria-hidden="true">▦</span><span>Cuadrícula</span></button>
+            <button class="product-view-button" id="viewListBtn" type="button" data-view="list" aria-label="Vista de lista" aria-pressed="false" title="Vista de lista"><span aria-hidden="true">☷</span><span>Lista</span></button>
+          </div>
+          <div class="catalog-count" id="catalogCount">Cargando catálogo...</div>
+        </div>
       </div>
 
       <div class="catalog-toolbar">
@@ -78,7 +84,7 @@
           <option value="all">Todas las categorías</option>
         </select>
         <select id="sortFilter" class="category-select sort-select" aria-label="Ordenar productos">
-          <option value="featured">Orden recomendado</option>
+          <option value="featured">Orden alfabético A–Z</option>
           <option value="price-asc">Precio: menor a mayor</option>
           <option value="price-desc">Precio: mayor a menor</option>
           <option value="name">Nombre: A–Z</option>
@@ -88,6 +94,10 @@
 
       <div class="product-grid" id="productGrid" aria-live="polite">
         <div class="loading-state"><span class="loader"></span><p>Cargando productos...</p></div>
+      </div>
+      <div class="catalog-pagination" id="catalogPagination" hidden>
+        <span id="catalogShownCount" class="catalog-shown-count"></span>
+        <button id="loadMoreProductsBtn" class="button button-outline catalog-load-more" type="button">Mostrar más productos <span aria-hidden="true">↓</span></button>
       </div>
       <div class="catalog-message" id="catalogMessage" role="status"></div>
     </section>
@@ -150,6 +160,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/store.js?v=20261205-filtro-marca"></script>
+  <script src="js/store.js?v=20261205-vista-catalogo"></script>
 </body>
 </html>
