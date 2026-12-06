@@ -100,7 +100,7 @@
       await loadSocialLinks();
       const { data, error } = await supabaseClient
         .from("products")
-        .select("id, slug, title, brand, category, price, normal_price, discount_price, discount_percentage, stock, status, badge, subtitle, description, image, images, gallery_base, whatsapp_text, features")
+        .select("id, slug, title, brand, category, price, normal_price, discount_price, discount_percentage, stock, status, badge, subtitle, description, image, images, gallery_base, whatsapp_text, features, created_at")
         .eq("status", "active")
         .order("title", { ascending: true });
       if (error) throw error;
@@ -114,8 +114,6 @@
       if (isCategoryPage) {
         const match = products.find(product => normalizeCategory(product.category) === normalizeCategory(requestedCategory));
         activeCategory = match?.category || requestedCategory;
-        activePromotionOnly = requestedPromotion;
-        if (elements.promotionFilter) elements.promotionFilter.checked = activePromotionOnly;
         const label = categoryLabel(activeCategory || "Categoría");
         if (elements.categoryPageTitle) elements.categoryPageTitle.textContent = label;
         if (elements.categoryBreadcrumb) elements.categoryBreadcrumb.textContent = label;
@@ -124,41 +122,19 @@
       }
       if (isSearchPage) {
         activePromotionOnly = requestedPromotion;
-
-        // Cuando el formulario nativo envía únicamente q=..., reconocer la marca
-        // y/o categoría en esta página. Así la navegación no depende de JavaScript
-        // en la página anterior y el usuario siempre llega a search.html.
-        let resolvedQuery = requestedQuery;
-        let resolvedBrand = requestedBrand;
-        let resolvedCategory = requestedCategory;
-        if (requestedQuery && !requestedBrand && !requestedCategory) {
-          const inferredUrl = new URL(resolveSearchRoute(requestedQuery), window.location.href);
-          const inferred = inferredUrl.searchParams;
-          resolvedQuery = inferred.get("q") || "";
-          resolvedBrand = inferred.get("brand") || "";
-          resolvedCategory = inferred.get("category") || "";
-
-          const canonicalUrl = new URL(window.location.href);
-          ["q", "brand", "category"].forEach(key => canonicalUrl.searchParams.delete(key));
-          if (resolvedQuery) canonicalUrl.searchParams.set("q", resolvedQuery);
-          if (resolvedBrand) canonicalUrl.searchParams.set("brand", resolvedBrand);
-          if (resolvedCategory) canonicalUrl.searchParams.set("category", resolvedCategory);
-          if (requestedPromotion) canonicalUrl.searchParams.set("promo", "1");
-          window.history.replaceState({}, "", canonicalUrl.href);
-        }
-
         if (elements.promotionFilter) elements.promotionFilter.checked = activePromotionOnly;
-        const categoryMatch = products.find(product => normalizeCategory(product.category) === normalizeCategory(resolvedCategory));
-        const brandMatch = products.find(product => normalizeSearchText(product.brand) === normalizeSearchText(resolvedBrand));
-        activeCategory = categoryMatch?.category || resolvedCategory || "";
-        activeSearchBrand = brandMatch?.brand || resolvedBrand || "";
+        const categoryMatch = products.find(product => normalizeCategory(product.category) === normalizeCategory(requestedCategory));
+        const brandMatch = products.find(product => normalizeSearchText(product.brand) === normalizeSearchText(requestedBrand));
+        activeCategory = categoryMatch?.category || "";
+        activeSearchBrand = brandMatch?.brand || "";
         if (activeSearchBrand) activeBrands.add(activeSearchBrand);
-        if (elements.search) elements.search.value = resolvedQuery;
+        if (elements.search) elements.search.value = requestedQuery;
         updateSearchPageHeading();
       }
       populateBrands();
       populateCategories();
       populateCategoryMenu();
+      renderHomeShowcases();
       if (isCategoryPage || isSearchPage) renderCategoryBrandFilters();
       renderProducts();
       if (new URLSearchParams(window.location.search).get("cart") === "1") {
@@ -236,6 +212,7 @@
     });
     const whatsappLink = String(links.whatsapp || "").trim();
     if (whatsappLink && $("aboutWhatsapp")) $("aboutWhatsapp").href = whatsappLink;
+    if (whatsappLink && $("footerWhatsapp")) $("footerWhatsapp").href = whatsappLink;
   }
 
   function normalizeCategory(value) { return normalizeSearchText(value); }
@@ -268,8 +245,6 @@
     if (elements.promotionFilter) {
       elements.promotionFilter.checked = activePromotionOnly;
       elements.promotionFilter.disabled = count === 0 && !activePromotionOnly;
-      const promotionSection = elements.promotionFilter.closest(".category-promotion-filter");
-      if (promotionSection) promotionSection.hidden = count === 0 && !activePromotionOnly;
     }
   }
   function populateBrands() {
@@ -320,6 +295,102 @@
       link.setAttribute("role", "menuitem");
       panel.appendChild(link);
     });
+  }
+
+  function categoryGlyph(category) {
+    const value = normalizeSearchText(category);
+    if (/audif|audio|headset|parlante|sonido/.test(value)) return "◖))";
+    if (/mouse|raton/.test(value)) return "⌁";
+    if (/teclad/.test(value)) return "▤";
+    if (/mando|control|gamepad|gaming/.test(value)) return "⌘";
+    if (/celular|telefono|tablet|smartphone/.test(value)) return "▯";
+    if (/cable|adaptador|accesorio/.test(value)) return "⌘";
+    if (/monitor|pantalla/.test(value)) return "▣";
+    return "B.";
+  }
+
+  function renderHomeShowcases() {
+    if (document.body?.dataset.page !== "home") return;
+
+    const categoryGrid = $("homeCategoryGrid");
+    if (categoryGrid) {
+      categoryGrid.replaceChildren();
+      const categoryCounts = new Map();
+      products.forEach(product => {
+        const category = String(product.category || "").trim();
+        if (category) categoryCounts.set(category, (categoryCounts.get(category) || 0) + 1);
+      });
+      const categories = [...categoryCounts.keys()].sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b), "es"));
+      categories.forEach(category => {
+        const link = document.createElement("a");
+        link.className = "home-category-card";
+        link.href = `category.html?category=${encodeURIComponent(category)}`;
+        const icon = textElement("span", "home-category-icon", categoryGlyph(category));
+        icon.setAttribute("aria-hidden", "true");
+        const copy = document.createElement("span");
+        copy.className = "home-category-copy";
+        copy.append(textElement("strong", "", categoryLabel(category)), textElement("small", "", `${categoryCounts.get(category)} ${categoryCounts.get(category) === 1 ? "producto" : "productos"}`));
+        const arrow = textElement("span", "home-category-arrow", "↗");
+        arrow.setAttribute("aria-hidden", "true");
+        link.append(icon, copy, arrow);
+        categoryGrid.appendChild(link);
+      });
+      if (!categories.length) categoryGrid.appendChild(textElement("p", "home-category-loading", "Pronto agregaremos nuevas categorías."));
+    }
+
+    const offers = products.filter(product => pricingFor(product).hasDiscount)
+      .sort((a, b) => pricingFor(b).percentage - pricingFor(a).percentage || currentPrice(a) - currentPrice(b));
+    const offersSection = $("ofertas");
+    const offersGrid = $("homeOffersGrid");
+    const heroOffersLink = document.querySelector(".hero-offers-link");
+    if (heroOffersLink) heroOffersLink.hidden = offers.length === 0;
+    if (offersSection && offersGrid) {
+      offersSection.hidden = offers.length === 0;
+      offersGrid.replaceChildren();
+      offers.slice(0, 4).forEach(product => offersGrid.appendChild(createProductCard(product)));
+    }
+
+    const newSection = $("novedades");
+    const newGrid = $("homeNewGrid");
+    if (newSection && newGrid) {
+      const newest = [...products].sort((a, b) => {
+        const aDate = Date.parse(a.created_at || "") || 0;
+        const bDate = Date.parse(b.created_at || "") || 0;
+        return bDate - aDate || String(a.title || "").localeCompare(String(b.title || ""), "es");
+      }).slice(0, 4);
+      newSection.hidden = newest.length === 0;
+      newGrid.replaceChildren();
+      newest.forEach(product => newGrid.appendChild(createProductCard(product)));
+    }
+
+    const brandGrid = $("homeBrandGrid");
+    const brandSection = $("marcas");
+    if (brandGrid && brandSection) {
+      const brands = [...new Set(products.map(product => String(product.brand || "").trim()).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, "es"));
+      brandGrid.replaceChildren();
+      brands.forEach(brand => {
+        const link = document.createElement("a");
+        link.className = "home-brand-pill";
+        link.href = `search.html?brand=${encodeURIComponent(brand)}`;
+        link.append(textElement("span", "home-brand-mark", brand.slice(0, 1).toUpperCase()), textElement("span", "", brand), textElement("span", "home-brand-arrow", "↗"));
+        brandGrid.appendChild(link);
+      });
+      brandSection.hidden = brands.length === 0;
+    }
+
+    const footerCategories = $("footerCategoryLinks");
+    if (footerCategories) {
+      footerCategories.replaceChildren();
+      const categories = [...new Set(products.map(product => String(product.category || "").trim()).filter(Boolean))]
+        .sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b), "es")).slice(0, 7);
+      categories.forEach(category => {
+        const link = textElement("a", "", categoryLabel(category));
+        link.href = `category.html?category=${encodeURIComponent(category)}`;
+        footerCategories.appendChild(link);
+      });
+      if (!categories.length) footerCategories.appendChild(textElement("span", "", "Próximamente"));
+    }
   }
 
   function renderCategoryBrandFilters() {
@@ -571,6 +642,7 @@
       return (!query || matchesAllSearchTerms(haystack, query)) && brandMatches && categoryMatches && promotionMatches;
     });
     switch (elements.sort.value) {
+      case "recent": visible.sort((a, b) => (Date.parse(b.created_at || "") || 0) - (Date.parse(a.created_at || "") || 0)); break;
       case "price-asc": visible.sort((a, b) => currentPrice(a) - currentPrice(b)); break;
       case "price-desc": visible.sort((a, b) => currentPrice(b) - currentPrice(a)); break;
       case "name": visible.sort((a, b) => String(a.title).localeCompare(String(b.title), "es")); break;
@@ -875,8 +947,10 @@
       if (isSearchPage) renderCategoryBrandFilters();
     }, 160);
   });
-  // Los formularios usan GET nativo (action="search.html", method="get").
-  // Enter y el botón de lupa redirigen incluso si este archivo no carga o falla.
+  elements.searchForm?.addEventListener("submit", event => {
+    event.preventDefault();
+    navigateToSearch();
+  });
   elements.searchSuggestions?.addEventListener("click", event => {
     const option = event.target.closest("[data-suggestion-type]");
     if (!option) return;
@@ -919,10 +993,6 @@
       const url = new URL(window.location.href);
       ["q", "brand", "category", "promo"].forEach(key => url.searchParams.delete(key));
       window.history.replaceState({}, "", url.href);
-    } else if (isCategoryPage) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("promo");
-      window.history.replaceState({}, "", url.href);
     }
     if (elements.searchSuggestions) elements.searchSuggestions.hidden = true;
     if (isCategoryPage || isSearchPage) renderCategoryBrandFilters();
@@ -940,7 +1010,7 @@
     if (isSearchPage) updateSearchPageHeading();
     renderProducts();
     // Keep the selected filter shareable and persistent on refresh.
-    if (isSearchPage || isCategoryPage) {
+    if (isSearchPage) {
       const url = new URL(window.location.href);
       if (activePromotionOnly) url.searchParams.set("promo", "1");
       else url.searchParams.delete("promo");

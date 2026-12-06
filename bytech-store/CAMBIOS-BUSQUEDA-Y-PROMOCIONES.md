@@ -1,20 +1,20 @@
-# Búsqueda nativa y filtro de promociones en categorías
+# Corrección de búsqueda y filtro de promociones
 
-## Búsqueda
-- La barra principal usa un formulario HTML GET (`action="search.html"`, `method="get"`).
-- El botón es una lupa y es un `submit` real; tanto el clic como Enter navegan a `search.html` sin depender de que el listener JavaScript funcione.
-- En la página de resultados, el catálogo reconoce marcas y categorías mencionadas en `q`, las convierte en filtros y conserva el texto restante para buscar el modelo o producto.
-- La URL se normaliza con los filtros inferidos para que pueda compartirse o recargarse.
+## Corrección de navegación
+- El buscador ahora resuelve `search.html` con `new URL(..., document.baseURI)`, por lo que funciona en rutas de GitHub Pages dentro de una carpeta de proyecto.
+- Los formularios de inicio, categoría y resultados incluyen `action="search.html"` y `method="get"` como respaldo si JavaScript no logra inicializarse.
+- Se actualizó el identificador de caché del CSS y JavaScript para forzar la descarga de las versiones nuevas.
 
-## Promociones
-- Las páginas de resultados y de categoría muestran “Solo promociones” únicamente cuando existe al menos un producto publicado con descuento dentro del ámbito visible.
-- En una categoría, el conteo se limita a productos de esa categoría.
-- El filtro se puede combinar con marca y se conserva en la URL mediante `promo=1`.
-- Al limpiar filtros en una página de categoría, se conserva la categoría y se elimina el parámetro de promoción.
-- Se considera promoción cuando el precio actual de descuento es menor que el precio normal/base.
+## Filtro de promociones
+- La página `search.html` incluye el filtro "Solo promociones" en el panel lateral.
+- Se cuentan los productos en oferta dentro de los resultados actuales.
+- Se considera promoción cuando `discount_price` es inferior a `normal_price` (o al precio base `price` cuando no existe `normal_price`).
+- El filtro se puede combinar con texto, categoría y marca; también se conserva al actualizar o compartir la URL mediante `promo=1`.
+- El botón "Limpiar" restablece los filtros y limpia los parámetros de búsqueda de la URL.
 
 ## Archivos modificados
 - `index.html`, `category.html`, `search.html`
-- `js/store.js`, `css/styles.css`
+- `js/store.js`
+- `css/styles.css`
 
-No requiere modificaciones SQL.
+No se requieren cambios en Supabase ni consultas SQL adicionales.
