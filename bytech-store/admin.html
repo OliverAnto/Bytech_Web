@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261205-tienda-pro">
+  <link rel="stylesheet" href="css/styles.css?v=20261206-taxonomy-v3">
 </head>
 <body class="admin-body">
   <main class="admin-shell">
@@ -71,16 +71,17 @@
               <div class="admin-field"><label for="brand">Marca</label><input id="brandSearch" class="option-search" type="search" placeholder="⌕ Buscar entre las marcas..." autocomplete="off" aria-label="Buscar marcas"><select id="brand" required><option value="">Cargando marcas...</option><option value="__add_new__">＋ Agregar nueva marca</option></select></div>
             </div>
             <div class="form-grid three">
-              <div class="admin-field"><label for="category">Categoría</label><input id="categorySearch" class="option-search" type="search" placeholder="⌕ Buscar entre las categorías..." autocomplete="off" aria-label="Buscar categorías"><select id="category" required><option value="">Cargando categorías...</option><option value="__add_new__">＋ Agregar nueva categoría</option></select></div>
+              <div class="admin-field"><label for="parentCategory">Categoría principal</label><input id="parentCategorySearch" class="option-search" type="search" placeholder="⌕ Buscar categorías..." autocomplete="off" aria-label="Buscar categorías principales"><select id="parentCategory" required><option value="">Cargando categorías...</option><option value="__add_new__">＋ Agregar categoría principal</option></select></div>
+              <div class="admin-field"><label for="category">Subcategoría</label><input id="categorySearch" class="option-search" type="search" placeholder="⌕ Buscar subcategorías..." autocomplete="off" aria-label="Buscar subcategorías"><select id="category" required><option value="">Seleccioná primero una categoría</option><option value="__add_new__">＋ Agregar subcategoría</option></select></div>
               <div class="admin-field"><label for="normalPrice">Precio normal (₡)</label><input id="normalPrice" type="number" min="0" step="1" required placeholder="100000"></div>
-              <div class="admin-field"><label for="discountPrice">Precio con descuento (₡)</label><input id="discountPrice" type="number" min="0" step="1" placeholder="80000"><small class="admin-hint">Dejalo vacío si el producto no tiene descuento.</small></div>
             </div>
             <div class="form-grid three">
+              <div class="admin-field"><label for="discountPrice">Precio con descuento (₡)</label><input id="discountPrice" type="number" min="0" step="1" placeholder="80000"><small class="admin-hint">Dejalo vacío si el producto no tiene descuento.</small></div>
               <div class="admin-field"><label for="stock">Stock</label><input id="stock" type="number" min="0" step="1" required placeholder="5"></div>
               <div class="admin-field"><label>Descuento calculado</label><div id="discountPreview" class="discount-preview">Sin descuento</div></div>
-              <div class="admin-field"><label for="status">Estado</label><select id="status"><option value="active">Publicado</option><option value="inactive">Oculto</option></select></div>
             </div>
-            <div class="form-grid two">
+            <div class="form-grid three">
+              <div class="admin-field"><label for="status">Estado</label><select id="status"><option value="active">Publicado</option><option value="inactive">Oculto</option></select></div>
               <div class="admin-field"><label for="badge">Etiqueta (opcional)</label><input id="badge" maxlength="50" placeholder="Nuevo / Más vendido"></div>
               <div class="admin-field"><label for="subtitle">Subtítulo</label><input id="subtitle" maxlength="180" placeholder="Audio de alta resolución"></div>
             </div>
@@ -112,17 +113,35 @@
               <span class="admin-disclosure-chevron" aria-hidden="true"></span>
             </summary>
             <div class="admin-disclosure-content">
-              <p class="admin-hint">Podés cambiar el nombre de una marca o categoría y el cambio se aplicará a sus productos. Para eliminarla, primero debe estar libre de productos asociados.</p>
-              <div class="catalog-option-groups">
+              <p class="admin-hint">Administrá la estructura Categoría principal → Subcategoría → Marca. Las categorías antiguas se conservarán como subcategorías dentro de «General». Los productos deben tener una categoría principal y una subcategoría.</p>
+              <div class="catalog-option-groups catalog-taxonomy-groups">
                 <div class="catalog-option-group">
-                  <h3>Marcas</h3>
-                  <input id="brandManagementSearch" class="catalog-search" type="search" placeholder="Buscar marca..." autocomplete="off" aria-label="Buscar marca para administrar">
-                  <div id="brandOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando marcas...</p></div>
+                  <h3>Categorías principales</h3>
+                  <form id="createParentCategoryForm" class="catalog-create-form">
+                    <input id="newParentCategoryName" type="text" maxlength="80" placeholder="Nueva categoría principal" aria-label="Nombre de categoría principal">
+                    <button class="admin-button primary" type="submit">Agregar</button>
+                  </form>
+                  <input id="parentCategoryManagementSearch" class="catalog-search" type="search" placeholder="Buscar categoría..." autocomplete="off" aria-label="Buscar categoría principal">
+                  <div id="parentCategoryOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando categorías...</p></div>
                 </div>
                 <div class="catalog-option-group">
-                  <h3>Categorías</h3>
-                  <input id="categoryManagementSearch" class="catalog-search" type="search" placeholder="Buscar categoría..." autocomplete="off" aria-label="Buscar categoría para administrar">
-                  <div id="categoryOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando categorías...</p></div>
+                  <h3>Subcategorías</h3>
+                  <form id="createSubcategoryForm" class="catalog-create-form catalog-create-form-stack">
+                    <select id="newSubcategoryParent" aria-label="Categoría principal para la subcategoría" required><option value="">Elegí categoría principal</option></select>
+                    <input id="newSubcategoryName" type="text" maxlength="80" placeholder="Nueva subcategoría" aria-label="Nombre de subcategoría" required>
+                    <button class="admin-button primary" type="submit">Agregar subcategoría</button>
+                  </form>
+                  <input id="categoryManagementSearch" class="catalog-search" type="search" placeholder="Buscar subcategoría..." autocomplete="off" aria-label="Buscar subcategoría">
+                  <div id="categoryOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando subcategorías...</p></div>
+                </div>
+                <div class="catalog-option-group">
+                  <h3>Marcas</h3>
+                  <form id="createBrandForm" class="catalog-create-form">
+                    <input id="newBrandName" type="text" maxlength="80" placeholder="Nueva marca" aria-label="Nombre de marca">
+                    <button class="admin-button primary" type="submit">Agregar</button>
+                  </form>
+                  <input id="brandManagementSearch" class="catalog-search" type="search" placeholder="Buscar marca..." autocomplete="off" aria-label="Buscar marca para administrar">
+                  <div id="brandOptionsList" class="catalog-option-list"><p class="admin-hint">Cargando marcas...</p></div>
                 </div>
               </div>
               <p id="catalogOptionsStatus" class="admin-status" role="status"></p>
@@ -205,6 +224,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/admin.js?v=20261205-catalogo-desplegable"></script>
+  <script src="js/admin.js?v=20261206-taxonomy-v3"></script>
 </body>
 </html>

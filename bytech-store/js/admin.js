@@ -21,6 +21,7 @@
   let db;
   let products = [];
   let brands = [];
+  let parentCategories = [];
   let categories = [];
   let editingId = null;
   let previewItems = [];
@@ -28,7 +29,7 @@
   let logoObjectUrl = "";
   let editingCatalogOption = null;
 
-  const fields = ["slug", "title", "brand", "category", "normalPrice", "discountPrice", "stock", "status", "badge", "subtitle", "description", "image", "galleryBase"];
+  const fields = ["slug", "title", "brand", "parentCategory", "category", "normalPrice", "discountPrice", "stock", "status", "badge", "subtitle", "description", "image", "galleryBase"];
   const form = Object.fromEntries(fields.map(id => [id, $(id)]));
 
   function status(target, message, type = "") {
@@ -352,6 +353,9 @@
     calculateDiscount();
     status("formStatus", "");
     await populateSelects();
+    const general = parentCategories.find(item => normalizeName(item.name) === "general");
+    if (!form.parentCategory.value && general) form.parentCategory.value = general.name;
+    populateSelect("category", false);
     if (db) form.slug.value = await getNextSlug();
     updateAutoFields();
   }
@@ -361,13 +365,16 @@
     // Restablecer los filtros para que siempre estén disponibles las opciones
     // actuales del producto al entrar en modo edición.
     $("brandSearch").value = "";
+    $("parentCategorySearch").value = "";
     $("categorySearch").value = "";
     populateSelect("brand", false);
+    populateSelect("parentCategory", false);
+    form.parentCategory.value = parentCategories.find(item => normalizeName(item.name) === normalizeName(product.parent_category || "General"))?.name || "General";
     populateSelect("category", false);
     form.slug.value = product.slug || "";
     form.title.value = product.title || "";
     form.brand.value = brands.find(item => normalizeName(item.name) === normalizeName(product.brand))?.name || product.brand || "";
-    form.category.value = categories.find(item => normalizeName(item.name) === normalizeName(product.category))?.name || product.category || "";
+    form.category.value = categories.find(item => normalizeName(item.name) === normalizeName(product.category) && item.parent_category_id === parentCategories.find(parent => normalizeName(parent.name) === normalizeName(form.parentCategory.value))?.id)?.name || product.category || "";
     form.normalPrice.value = product.normal_price ?? product.price ?? "";
     form.discountPrice.value = product.discount_price ?? "";
     form.stock.value = product.stock ?? 0;
@@ -404,6 +411,7 @@
       slug,
       title,
       brand: form.brand.value.trim(),
+      parent_category: form.parentCategory.value.trim(),
       category: form.category.value.trim(),
       normal_price: normalPrice,
       discount_price: discountPrice,
@@ -422,8 +430,8 @@
   }
 
   function validateProduct(payload, files, previous = null) {
-    if (!payload.slug || !payload.title || !payload.brand || !payload.category) {
-      return "Completá identificador, nombre, marca y categoría.";
+    if (!payload.slug || !payload.title || !payload.brand || !payload.parent_category || !payload.category) {
+      return "Completá identificador, nombre, marca, categoría principal y subcategoría.";
     }
     if (!(previous && payload.slug === previous.slug) && (!/^\d{5,18}$/.test(payload.slug) || Number(payload.slug) < 10001)) {
       return "El identificador debe contener entre 5 y 18 dígitos y comenzar desde 10001.";
@@ -530,25 +538,67 @@
     }
   }
 
-  async function getOrCreateOption(kind, rawName) {
-    const table = kind === "brand" ? "brands" : "categories";
-    const collection = kind === "brand" ? brands : categories;
+  function optionConfig(kind) {
+    const configs = {
+      brand: { table: "brands", collection: brands, field: "brand", foreignKey: "brand_id", label: "marca", selectId: "brand", searchId: "brandSearch", managerSearchId: "brandManagementSearch", listId: "brandOptionsList" },
+      parentCategory: { table: "parent_categories", collection: parentCategories, field: "parent_category", foreignKey: "parent_category_id", label: "categoría principal", selectId: "parentCategory", searchId: "parentCategorySearch", managerSearchId: "parentCategoryManagementSearch", listId: "parentCategoryOptionsList" },
+      category: { table: "categories", collection: categories, field: "category", foreignKey: "category_id", label: "subcategoría", selectId: "category", searchId: "categorySearch", managerSearchId: "categoryManagementSearch", listId: "categoryOptionsList" }
+    };
+    return configs[kind];
+  }
+
+  function parentCategoryIdForSelected() {
+    return parentCategories.find(item => normalizeName(item.name) === normalizeName(form.parentCategory.value))?.id || null;
+  }
+
+  function renderParentCategorySelectors() {
+    const select = $("newSubcategoryParent");
+    if (select) {
+      const current = select.value;
+      select.replaceChildren();
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "Elegí categoría principal";
+      select.appendChild(blank);
+      parentCategories.forEach(item => {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = item.name;
+        select.appendChild(option);
+      });
+      if (parentCategories.some(item => item.id === current)) select.value = current;
+      else if (parentCategories.length === 1) select.value = parentCategories[0].id;
+    }
+  }
+
+  async function getOrCreateOption(kind, rawName, parentId = null) {
+    const config = optionConfig(kind);
+    if (!config) throw new Error("Tipo de opción desconocido.");
     const name = String(rawName || "").trim().replace(/\s+/g, " ");
     const normalizedKey = normalizeName(name);
     if (!name || !normalizedKey) throw new Error("El nombre no puede estar vacío.");
 
-    const existing = collection.find(item => item.normalized_key === normalizedKey || normalizeName(item.name) === normalizedKey);
-    if (existing) return existing;
+    const existing = config.collection.find(item => item.normalized_key === normalizedKey || normalizeName(item.name) === normalizedKey);
+    if (existing) {
+      if (kind === "category" && parentId && existing.parent_category_id !== parentId) {
+        throw new Error(`La subcategoría «${existing.name}» ya existe en otra categoría principal. Elegí esa categoría o renombrá la subcategoría.`);
+      }
+      return existing;
+    }
 
-    const { data, error } = await db.from(table)
-      .insert({ name, normalized_key: normalizedKey })
-      .select("id,name,normalized_key")
+    const payload = { name, normalized_key: normalizedKey };
+    if (kind === "category") payload.parent_category_id = parentId || parentCategoryIdForSelected();
+    if (kind === "category" && !payload.parent_category_id) throw new Error("Seleccioná primero una categoría principal.");
+
+    const { data, error } = await db.from(config.table)
+      .insert(payload)
+      .select(kind === "category" ? "id,name,normalized_key,parent_category_id" : "id,name,normalized_key")
       .single();
 
     if (error) {
       if (error.code === "23505") {
-        const { data: found, error: findError } = await db.from(table)
-          .select("id,name,normalized_key")
+        const { data: found, error: findError } = await db.from(config.table)
+          .select(kind === "category" ? "id,name,normalized_key,parent_category_id" : "id,name,normalized_key")
           .eq("normalized_key", normalizedKey)
           .maybeSingle();
         if (findError) throw findError;
@@ -556,36 +606,40 @@
       }
       throw error;
     }
-    collection.push(data);
-    collection.sort((a, b) => a.name.localeCompare(b.name, "es"));
-    populateSelect(kind);
+    config.collection.push(data);
+    config.collection.sort((a, b) => a.name.localeCompare(b.name, "es"));
+    if (kind === "parentCategory") renderParentCategorySelectors();
+    populateSelects();
     renderCatalogOptions();
     return data;
   }
 
   async function handleAddOption(kind) {
-    const select = $(kind);
+    const config = optionConfig(kind);
+    const select = $(config.selectId);
     if (select.value !== ADD_NEW) return;
-    const label = kind === "brand" ? "marca" : "categoría";
-    const raw = window.prompt(`Escribí el nombre de la nueva ${label}:`);
+    const raw = window.prompt(`Escribí el nombre de la nueva ${config.label}:`);
     if (raw === null) {
       select.value = "";
-      if (kind === "category") updateAutoFields();
       return;
     }
     try {
-      const option = await getOrCreateOption(kind, raw);
-      // Limpiar el filtro para que la opción recién creada (o ya existente)
-      // quede visible y pueda seleccionarse aunque no coincida con la búsqueda.
-      const search = $(kind === "brand" ? "brandSearch" : "categorySearch");
+      const option = await getOrCreateOption(kind, raw, kind === "category" ? parentCategoryIdForSelected() : null);
+      const search = $(config.searchId);
       if (search) search.value = "";
-      populateSelect(kind, false);
-      select.value = option.name;
+      if (kind === "parentCategory") {
+        populateSelect("parentCategory", false);
+        select.value = option.name;
+        populateSelect("category", false);
+      } else {
+        populateSelect(kind, false);
+        select.value = option.name;
+      }
       if (kind === "category") updateAutoFields();
-      status("formStatus", `La ${label} «${option.name}» está disponible.`, "success");
+      status("formStatus", `La ${config.label} «${option.name}» está disponible.`, "success");
     } catch (error) {
       console.error(error);
-      status("formStatus", error.message || `No se pudo agregar la ${label}.`, "error");
+      status("formStatus", error.message || `No se pudo agregar la ${config.label}.`, "error");
       select.value = "";
       if (kind === "category") updateAutoFields();
     }
@@ -597,87 +651,83 @@
   }
 
   function populateSelect(kind, preserveValue = true) {
-    const select = $(kind);
+    const config = optionConfig(kind);
+    const select = $(config.selectId);
+    if (!select) return;
     const current = preserveValue ? select.value : "";
-    const options = kind === "brand" ? brands : categories;
-    const search = $(kind === "brand" ? "brandSearch" : "categorySearch");
-    const query = normalizeName(search?.value || "");
+    let options = config.collection;
+    if (kind === "category") {
+      const parentId = parentCategoryIdForSelected();
+      options = categories.filter(item => item.parent_category_id === parentId);
+    }
+    const query = normalizeName($(config.searchId)?.value || "");
     let visibleOptions = options.filter(item => !query || normalizeName(item.name).includes(query));
-
-    // No perder la selección actual cuando el filtro ya no coincide con ella.
-    // Se mantiene visible y se identifica como la opción seleccionada.
-    let currentIsOutsideFilter = false;
     if (current && current !== ADD_NEW && !visibleOptions.some(item => item.name === current)) {
       const selectedItem = options.find(item => normalizeName(item.name) === normalizeName(current));
-      if (selectedItem) {
-        visibleOptions = [selectedItem, ...visibleOptions];
-        currentIsOutsideFilter = Boolean(query && !normalizeName(selectedItem.name).includes(query));
-      } else {
-        visibleOptions = [{ name: current }, ...visibleOptions];
-        currentIsOutsideFilter = Boolean(query);
-      }
+      if (selectedItem) visibleOptions = [selectedItem, ...visibleOptions];
     }
 
     select.replaceChildren();
     const blank = document.createElement("option");
     blank.value = "";
-    blank.textContent = kind === "brand" ? "Seleccioná una marca" : "Seleccioná una categoría";
+    blank.textContent = kind === "brand" ? "Seleccioná una marca" : (kind === "parentCategory" ? "Seleccioná una categoría principal" : "Seleccioná una subcategoría");
     select.appendChild(blank);
-
     if (!visibleOptions.length) {
       const empty = document.createElement("option");
       empty.value = "";
       empty.disabled = true;
-      empty.textContent = "No se encontraron coincidencias";
+      empty.textContent = kind === "category" && !parentCategoryIdForSelected() ? "Seleccioná primero una categoría principal" : "No se encontraron coincidencias";
       select.appendChild(empty);
     }
-
-    visibleOptions.forEach((item, index) => {
+    visibleOptions.forEach(item => {
       const option = document.createElement("option");
       option.value = item.name;
-      const label = kind === "category" ? categoryOptionLabel(item.name) : item.name;
-      option.textContent = currentIsOutsideFilter && index === 0 ? `${label} (seleccionada)` : label;
+      option.textContent = kind === "category" ? categoryOptionLabel(item.name) : item.name;
       select.appendChild(option);
     });
-
     const addOption = document.createElement("option");
     addOption.value = ADD_NEW;
-    addOption.textContent = kind === "brand" ? "＋ Agregar nueva marca" : "＋ Agregar nueva categoría";
+    addOption.textContent = kind === "brand" ? "＋ Agregar nueva marca" : (kind === "parentCategory" ? "＋ Agregar categoría principal" : "＋ Agregar subcategoría");
     select.appendChild(addOption);
     if (current && [...select.options].some(option => option.value === current)) select.value = current;
   }
 
   async function populateSelects() {
     populateSelect("brand");
+    populateSelect("parentCategory");
+    if (!form.parentCategory.value) {
+      const general = parentCategories.find(item => normalizeName(item.name) === "general");
+      if (general) form.parentCategory.value = general.name;
+    }
     populateSelect("category");
+    renderParentCategorySelectors();
   }
 
   function countProductsUsingOption(kind, option) {
-    const field = kind === "brand" ? "brand" : "category";
+    const config = optionConfig(kind);
     const normalized = normalizeName(option.name);
-    return products.filter(product => normalizeName(product[field]) === normalized).length;
+    return products.filter(product => normalizeName(product[config.field]) === normalized).length;
   }
 
   function renderCatalogOptionList(kind) {
-    const container = $(kind === "brand" ? "brandOptionsList" : "categoryOptionsList");
-    const options = kind === "brand" ? brands : categories;
-    const search = $(kind === "brand" ? "brandManagementSearch" : "categoryManagementSearch");
-    const query = normalizeName(search?.value || "");
+    const config = optionConfig(kind);
+    const container = $(config.listId);
+    const options = config.collection;
+    const query = normalizeName($(config.managerSearchId)?.value || "");
     const visibleOptions = options.filter(option => !query || normalizeName(option.name).includes(query));
     container.replaceChildren();
 
     if (!options.length) {
       const empty = document.createElement("p");
       empty.className = "admin-hint";
-      empty.textContent = kind === "brand" ? "Todavía no hay marcas." : "Todavía no hay categorías.";
+      empty.textContent = `Todavía no hay ${kind === "brand" ? "marcas" : (kind === "parentCategory" ? "categorías principales" : "subcategorías")}.`;
       container.appendChild(empty);
       return;
     }
-
     if (!visibleOptions.length) {
       const empty = document.createElement("p");
       empty.className = "admin-hint";
-      empty.textContent = kind === "brand" ? "No se encontraron marcas con esa búsqueda." : "No se encontraron categorías con esa búsqueda.";
+      empty.textContent = "No se encontraron coincidencias con esa búsqueda.";
       container.appendChild(empty);
       return;
     }
@@ -689,10 +739,15 @@
       info.className = "catalog-option-info";
       const usage = countProductsUsingOption(kind, option);
       const meta = document.createElement("small");
-      meta.textContent = usage
-        ? `En uso por ${usage} ${usage === 1 ? "producto" : "productos"}`
-        : "Sin productos asociados";
-
+      if (kind === "category") {
+        const parent = parentCategories.find(item => item.id === option.parent_category_id);
+        meta.textContent = `${parent?.name || "Sin categoría principal"} · ${usage} ${usage === 1 ? "producto" : "productos"}`;
+      } else if (kind === "parentCategory") {
+        const children = categories.filter(item => item.parent_category_id === option.id).length;
+        meta.textContent = `${children} ${children === 1 ? "subcategoría" : "subcategorías"} · ${usage} ${usage === 1 ? "producto" : "productos"}`;
+      } else {
+        meta.textContent = usage ? `En uso por ${usage} ${usage === 1 ? "producto" : "productos"}` : "Sin productos asociados";
+      }
       const isEditing = editingCatalogOption?.kind === kind && editingCatalogOption?.id === option.id;
       if (isEditing) {
         const input = document.createElement("input");
@@ -700,38 +755,21 @@
         input.className = "catalog-rename-input";
         input.value = option.name;
         input.maxLength = 80;
-        input.setAttribute("aria-label", `Nuevo nombre para ${kind === "brand" ? "la marca" : "la categoría"}`);
+        input.setAttribute("aria-label", `Nuevo nombre para ${config.label}`);
         input.addEventListener("keydown", event => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            const save = row.querySelector('[data-action="save"]');
-            if (save) void updateCatalogOption(kind, option, input, save);
-          } else if (event.key === "Escape") {
-            editingCatalogOption = null;
-            renderCatalogOptionList(kind);
-          }
+          if (event.key === "Enter") { event.preventDefault(); const save = row.querySelector('[data-action="save"]'); if (save) void updateCatalogOption(kind, option, input, save); }
+          else if (event.key === "Escape") { editingCatalogOption = null; renderCatalogOptionList(kind); }
         });
         info.append(input, meta);
-
         const actions = document.createElement("div");
         actions.className = "catalog-option-actions";
         const save = document.createElement("button");
-        save.type = "button";
-        save.className = "catalog-option-save";
-        save.dataset.action = "save";
-        save.textContent = "Guardar";
+        save.type = "button"; save.className = "catalog-option-save"; save.dataset.action = "save"; save.textContent = "Guardar";
         save.addEventListener("click", () => { void updateCatalogOption(kind, option, input, save); });
         const cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.className = "catalog-option-cancel";
-        cancel.textContent = "Cancelar";
-        cancel.addEventListener("click", () => {
-          editingCatalogOption = null;
-          renderCatalogOptionList(kind);
-        });
-        actions.append(save, cancel);
-        row.append(info, actions);
-        container.appendChild(row);
+        cancel.type = "button"; cancel.className = "catalog-option-cancel"; cancel.textContent = "Cancelar";
+        cancel.addEventListener("click", () => { editingCatalogOption = null; renderCatalogOptionList(kind); });
+        actions.append(save, cancel); row.append(info, actions); container.appendChild(row);
         requestAnimationFrame(() => { input.focus(); input.select(); });
         return;
       }
@@ -739,178 +777,151 @@
       const name = document.createElement("strong");
       name.textContent = kind === "category" ? categoryOptionLabel(option.name) : option.name;
       info.append(name, meta);
-
       const actions = document.createElement("div");
       actions.className = "catalog-option-actions";
+      if (kind === "category") {
+        const move = document.createElement("select");
+        move.className = "catalog-option-parent-select";
+        move.setAttribute("aria-label", `Categoría principal para ${option.name}`);
+        parentCategories.forEach(parent => { const choice = document.createElement("option"); choice.value = parent.id; choice.textContent = parent.name; move.appendChild(choice); });
+        move.value = option.parent_category_id;
+        const moveButton = document.createElement("button");
+        moveButton.type = "button"; moveButton.className = "catalog-option-edit"; moveButton.textContent = "Mover";
+        moveButton.addEventListener("click", () => { void moveSubcategory(option, move.value, moveButton); });
+        actions.append(move, moveButton);
+      }
       const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "catalog-option-edit";
-      edit.textContent = "Editar";
-      edit.setAttribute("aria-label", `Editar ${kind === "brand" ? "marca" : "categoría"} ${option.name}`);
-      edit.addEventListener("click", () => {
-        editingCatalogOption = { kind, id: option.id };
-        renderCatalogOptionList(kind);
-      });
+      edit.type = "button"; edit.className = "catalog-option-edit"; edit.textContent = "Editar";
+      edit.setAttribute("aria-label", `Editar ${config.label} ${option.name}`);
+      edit.addEventListener("click", () => { editingCatalogOption = { kind, id: option.id }; renderCatalogOptionList(kind); });
       const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "catalog-option-remove";
-      remove.textContent = "Eliminar";
-      remove.setAttribute("aria-label", `Eliminar ${kind === "brand" ? "marca" : "categoría"} ${option.name}`);
+      remove.type = "button"; remove.className = "catalog-option-remove"; remove.textContent = "Eliminar";
+      remove.setAttribute("aria-label", `Eliminar ${config.label} ${option.name}`);
       remove.addEventListener("click", () => { void deleteCatalogOption(kind, option, remove); });
       actions.append(edit, remove);
-      row.append(info, actions);
-      container.appendChild(row);
+      row.append(info, actions); container.appendChild(row);
     });
   }
 
   function renderCatalogOptions() {
-    renderCatalogOptionList("brand");
-    renderCatalogOptionList("category");
+    ["brand", "parentCategory", "category"].forEach(renderCatalogOptionList);
+    renderParentCategorySelectors();
+  }
+
+  async function moveSubcategory(option, parentId, button) {
+    const parent = parentCategories.find(item => item.id === parentId);
+    if (!parent || parentId === option.parent_category_id) return;
+    if (!confirm(`¿Mover «${option.name}» a la categoría principal «${parent.name}»? Sus productos también cambiarán de categoría principal.`)) return;
+    setBusy(button, true, "Moviendo...");
+    try {
+      const { error: categoryError } = await db.from("categories").update({ parent_category_id: parent.id }).eq("id", option.id);
+      if (categoryError) throw categoryError;
+      const { error: productError } = await db.from("products").update({ parent_category: parent.name }).eq("category_id", option.id);
+      if (productError) throw productError;
+      option.parent_category_id = parent.id;
+      products.forEach(product => { if (product.category_id === option.id || normalizeName(product.category) === normalizeName(option.name)) product.parent_category = parent.name; });
+      renderCatalogOptions();
+      status("catalogOptionsStatus", `La subcategoría «${option.name}» ahora pertenece a «${parent.name}».`, "success");
+    } catch (error) {
+      status("catalogOptionsStatus", error.message || "No se pudo mover la subcategoría.", "error");
+    } finally { setBusy(button, false); }
   }
 
   async function updateCatalogOption(kind, option, input, button) {
-    const label = kind === "brand" ? "marca" : "categoría";
-    const table = kind === "brand" ? "brands" : "categories";
-    const field = kind === "brand" ? "brand" : "category";
-    const foreignKey = kind === "brand" ? "brand_id" : "category_id";
-    const collection = kind === "brand" ? brands : categories;
+    const config = optionConfig(kind);
     const oldName = option.name;
     const newName = String(input.value || "").trim().replace(/\s+/g, " ");
     const newKey = normalizeName(newName);
-
-    if (!newName || !newKey) {
-      status("catalogOptionsStatus", `Escribí un nombre válido para la ${label}.`, "error");
+    if (kind === "parentCategory" && normalizeName(oldName) === "general" && newName !== oldName) {
+      status("catalogOptionsStatus", "La categoría principal General es la categoría predeterminada para productos sin clasificación y no se puede renombrar.", "error");
+      input.value = oldName;
       input.focus();
       return;
     }
-    if (newName.length > 80) {
-      status("catalogOptionsStatus", `El nombre de la ${label} no puede superar 80 caracteres.`, "error");
-      input.focus();
-      return;
-    }
-    const duplicate = collection.find(item => item.id !== option.id && normalizeName(item.name) === newKey);
-    if (duplicate) {
-      status("catalogOptionsStatus", `Ya existe otra ${label} con el nombre «${duplicate.name}».`, "error");
-      input.focus();
-      return;
-    }
-    if (newName === oldName) {
-      editingCatalogOption = null;
-      renderCatalogOptionList(kind);
-      status("catalogOptionsStatus", "No hubo cambios en el nombre.");
-      return;
-    }
-
+    if (!newName || !newKey) { status("catalogOptionsStatus", `Escribí un nombre válido para la ${config.label}.`, "error"); input.focus(); return; }
+    if (newName.length > 80) { status("catalogOptionsStatus", `El nombre de la ${config.label} no puede superar 80 caracteres.`, "error"); input.focus(); return; }
+    const duplicate = config.collection.find(item => item.id !== option.id && normalizeName(item.name) === newKey);
+    if (duplicate) { status("catalogOptionsStatus", `Ya existe otra ${config.label} con el nombre «${duplicate.name}».`, "error"); input.focus(); return; }
+    if (newName === oldName) { editingCatalogOption = null; renderCatalogOptionList(kind); status("catalogOptionsStatus", "No hubo cambios en el nombre."); return; }
     setBusy(button, true, "Guardando...");
-    status("catalogOptionsStatus", `Actualizando la ${label} y sus productos asociados...`);
+    status("catalogOptionsStatus", `Actualizando la ${config.label} y sus productos asociados...`);
     let catalogUpdated = false;
     try {
-      // El trigger de Supabase normaliza name y actualiza normalized_key.
-      const { error: catalogError } = await db.from(table)
-        .update({ name: newName })
-        .eq("id", option.id);
-      if (catalogError) {
-        if (catalogError.code === "23505") throw new Error(`Ya existe una ${label} con ese nombre.`);
-        throw catalogError;
-      }
+      const { error: catalogError } = await db.from(config.table).update({ name: newName }).eq("id", option.id);
+      if (catalogError) { if (catalogError.code === "23505") throw new Error(`Ya existe otra ${config.label} con ese nombre.`); throw catalogError; }
       catalogUpdated = true;
-
-      // Los productos mantienen un campo de texto para mostrar el nombre en la tienda.
-      // Este UPDATE hace que todos los vinculados reflejen el nuevo nombre.
-      const { error: productsError } = await db.from("products")
-        .update({ [field]: newName })
-        .eq(foreignKey, option.id);
+      const { error: productsError } = await db.from("products").update({ [config.field]: newName }).eq(config.foreignKey, option.id);
       if (productsError) throw productsError;
-
       option.name = newName;
-      collection.sort((a, b) => a.name.localeCompare(b.name, "es"));
-      products.forEach(product => {
-        if (normalizeName(product[field]) === normalizeName(oldName)) product[field] = newName;
-      });
-
-      const selected = $(kind);
-      if (normalizeName(selected.value) === normalizeName(oldName)) selected.value = newName;
-      const search = $(kind === "brand" ? "brandSearch" : "categorySearch");
-      if (search && normalizeName(search.value) === normalizeName(oldName)) search.value = "";
-      const managementSearch = $(kind === "brand" ? "brandManagementSearch" : "categoryManagementSearch");
-      if (managementSearch) managementSearch.value = "";
-      populateSelect(kind);
-      if (selected.value === newName) selected.value = newName;
+      config.collection.sort((a, b) => a.name.localeCompare(b.name, "es"));
+      products.forEach(product => { if (normalizeName(product[config.field]) === normalizeName(oldName)) product[config.field] = newName; });
+      const selected = $(config.selectId);
+      if (selected && normalizeName(selected.value) === normalizeName(oldName)) selected.value = newName;
+      const search = $(config.searchId); if (search && normalizeName(search.value) === normalizeName(oldName)) search.value = "";
+      const managementSearch = $(config.managerSearchId); if (managementSearch) managementSearch.value = "";
+      populateSelects();
       if (kind === "category") updateAutoFields();
-
       editingCatalogOption = null;
       renderCatalogOptions();
-      status("catalogOptionsStatus", `La ${label} se renombró a «${newName}» y se actualizaron sus productos asociados.`, "success");
+      status("catalogOptionsStatus", `La ${config.label} se renombró a «${newName}» y se actualizaron sus productos asociados.`, "success");
     } catch (error) {
       console.error(error);
       if (catalogUpdated) {
-        // Revertir el nombre del catálogo si la actualización de productos falla.
-        const { error: rollbackError } = await db.from(table).update({ name: oldName }).eq("id", option.id);
-        if (rollbackError) {
-          status("catalogOptionsStatus", `No se completó el cambio. El catálogo cambió, pero no se pudo revertir automáticamente: ${rollbackError.message || "error desconocido"}. Revisá la marca/categoría «${oldName}».`, "error");
-        } else {
-          status("catalogOptionsStatus", `No se pudo actualizar los productos. Se restauró el nombre original «${oldName}». ${error.message || ""}`, "error");
-        }
-      } else {
-        status("catalogOptionsStatus", error.message || `No se pudo renombrar la ${label}.`, "error");
-      }
-    } finally {
-      editingCatalogOption = null;
-      setBusy(button, false);
-      renderCatalogOptionList(kind);
-    }
+        const { error: rollbackError } = await db.from(config.table).update({ name: oldName }).eq("id", option.id);
+        status("catalogOptionsStatus", rollbackError ? `No se pudo completar el cambio ni revertir automáticamente: ${rollbackError.message}` : `No se pudo actualizar los productos. Se restauró «${oldName}». ${error.message || ""}`, "error");
+      } else status("catalogOptionsStatus", error.message || `No se pudo renombrar la ${config.label}.`, "error");
+    } finally { editingCatalogOption = null; setBusy(button, false); renderCatalogOptionList(kind); }
   }
 
   async function deleteCatalogOption(kind, option, button) {
-    const label = kind === "brand" ? "marca" : "categoría";
-    const usage = countProductsUsingOption(kind, option);
-    if (usage) {
-      status("catalogOptionsStatus", `No se puede eliminar «${option.name}» porque está asignada a ${usage} ${usage === 1 ? "producto" : "productos"}. Primero cambiá ${kind === "brand" ? "la marca" : "la categoría"} en esos productos.`, "error");
+    const config = optionConfig(kind);
+    if (kind === "parentCategory" && normalizeName(option.name) === "general") {
+      status("catalogOptionsStatus", "La categoría principal General es necesaria como respaldo del catálogo y no se puede eliminar.", "error");
       return;
     }
-
-    if (!confirm(`¿Eliminar la ${label} «${option.name}»? Esta acción no se puede deshacer.`)) return;
-
-    const table = kind === "brand" ? "brands" : "categories";
-    const collection = kind === "brand" ? brands : categories;
-    setBusy(button, true, "Eliminando...");
-    status("catalogOptionsStatus", `Eliminando ${label}...`);
-    try {
-      const { error } = await db.from(table).delete().eq("id", option.id);
-      if (error) {
-        if (error.code === "23503") {
-          throw new Error(`No se puede eliminar «${option.name}» porque todavía está vinculada a uno o más productos.`);
-        }
-        throw error;
-      }
-
-      const index = collection.findIndex(item => item.id === option.id);
-      if (index >= 0) collection.splice(index, 1);
-      if (editingCatalogOption?.id === option.id) editingCatalogOption = null;
-      const select = $(kind);
-      if (normalizeName(select.value) === normalizeName(option.name)) select.value = "";
-      const search = $(kind === "brand" ? "brandSearch" : "categorySearch");
-      if (search) search.value = "";
-      populateSelect(kind);
-      if (kind === "category") updateAutoFields();
-      renderCatalogOptions();
-      status("catalogOptionsStatus", `La ${label} «${option.name}» fue eliminada.`, "success");
-    } catch (error) {
-      console.error(error);
-      status("catalogOptionsStatus", error.message || `No se pudo eliminar la ${label}.`, "error");
-    } finally {
-      setBusy(button, false);
+    const usage = countProductsUsingOption(kind, option);
+    if (usage) { status("catalogOptionsStatus", `No se puede eliminar «${option.name}»: está asignada a ${usage} ${usage === 1 ? "producto" : "productos"}.`, "error"); return; }
+    if (kind === "parentCategory" && categories.some(item => item.parent_category_id === option.id)) {
+      status("catalogOptionsStatus", `No se puede eliminar «${option.name}» porque todavía contiene subcategorías. Movelas o eliminá las subcategorías primero.`, "error"); return;
     }
+    if (!confirm(`¿Eliminar la ${config.label} «${option.name}»? Esta acción no se puede deshacer.`)) return;
+    setBusy(button, true, "Eliminando...");
+    try {
+      const { error } = await db.from(config.table).delete().eq("id", option.id);
+      if (error) { if (error.code === "23503") throw new Error(`No se puede eliminar «${option.name}» porque todavía está vinculada a productos o subcategorías.`); throw error; }
+      const index = config.collection.findIndex(item => item.id === option.id);
+      if (index >= 0) config.collection.splice(index, 1);
+      if (editingCatalogOption?.id === option.id) editingCatalogOption = null;
+      if (kind === "brand") { $("brand").value = ""; $("brandSearch").value = ""; }
+      if (kind === "parentCategory") { $("parentCategory").value = ""; $("parentCategorySearch").value = ""; populateSelect("category", false); }
+      if (kind === "category") { $("category").value = ""; $("categorySearch").value = ""; updateAutoFields(); }
+      await populateSelects();
+      renderCatalogOptions();
+      status("catalogOptionsStatus", `La ${config.label} «${option.name}» fue eliminada.`, "success");
+    } catch (error) {
+      console.error(error); status("catalogOptionsStatus", error.message || `No se pudo eliminar la ${config.label}.`, "error");
+    } finally { setBusy(button, false); }
+  }
+
+  async function createCatalogOption(kind, rawName, parentId = null) {
+    const option = await getOrCreateOption(kind, rawName, parentId);
+    await populateSelects();
+    renderCatalogOptions();
+    status("catalogOptionsStatus", `Se agregó «${option.name}» correctamente.`, "success");
+    return option;
   }
 
   async function loadCatalogOptions() {
-    const [brandResult, categoryResult] = await Promise.all([
+    const [brandResult, parentResult, categoryResult] = await Promise.all([
       db.from("brands").select("id,name,normalized_key").order("name", { ascending: true }),
-      db.from("categories").select("id,name,normalized_key").order("name", { ascending: true })
+      db.from("parent_categories").select("id,name,normalized_key").order("name", { ascending: true }),
+      db.from("categories").select("id,name,normalized_key,parent_category_id").order("name", { ascending: true })
     ]);
     if (brandResult.error) throw brandResult.error;
+    if (parentResult.error) throw parentResult.error;
     if (categoryResult.error) throw categoryResult.error;
     brands = brandResult.data || [];
+    parentCategories = parentResult.data || [];
     categories = categoryResult.data || [];
     await populateSelects();
     renderCatalogOptions();
@@ -935,14 +946,17 @@
 
     // Vaciar los filtros para que las opciones del producto copiado estén visibles.
     $("brandSearch").value = "";
+    $("parentCategorySearch").value = "";
     $("categorySearch").value = "";
     populateSelect("brand", false);
-    populateSelect("category", false);
+    populateSelect("parentCategory", false);
 
     editingId = null;
     form.title.value = `${product.title || "Producto"} (copia)`;
+    form.parentCategory.value = parentCategories.find(item => normalizeName(item.name) === normalizeName(product.parent_category || "General"))?.name || "General";
+    populateSelect("category", false);
     form.brand.value = brands.find(item => normalizeName(item.name) === normalizeName(product.brand))?.name || product.brand || "";
-    form.category.value = categories.find(item => normalizeName(item.name) === normalizeName(product.category))?.name || product.category || "";
+    form.category.value = categories.find(item => normalizeName(item.name) === normalizeName(product.category) && item.parent_category_id === parentCategories.find(parent => normalizeName(parent.name) === normalizeName(form.parentCategory.value))?.id)?.name || product.category || "";
     form.normalPrice.value = product.normal_price ?? product.price ?? "";
     form.discountPrice.value = product.discount_price ?? "";
     form.stock.value = product.stock ?? 0;
@@ -979,7 +993,7 @@
     const query = $("adminSearch").value.trim().toLocaleLowerCase("es");
     const filter = $("adminStatusFilter").value;
     const filtered = products.filter(product => {
-      const haystack = `${product.title} ${product.slug} ${product.brand} ${product.category}`.toLocaleLowerCase("es");
+      const haystack = `${product.title} ${product.slug} ${product.brand} ${product.parent_category || "General"} ${product.category}`.toLocaleLowerCase("es");
       return (!query || haystack.includes(query)) && (filter === "all" || product.status === filter);
     });
     list.replaceChildren();
@@ -1003,7 +1017,7 @@
       const priceText = discounted !== null && discounted < normal
         ? `${currency.format(normal)} → ${currency.format(discounted)} (${Number(product.discount_percentage) || Math.round((normal - discounted) / normal * 100)}% OFF)`
         : currency.format(normal);
-      meta.textContent = `${product.slug} · ${product.brand} · ${priceText} · Stock: ${product.stock} · ${product.status === "active" ? "Publicado" : "Oculto"}`;
+      meta.textContent = `${product.slug} · ${product.brand} · ${product.parent_category || "General"} / ${product.category} · ${priceText} · Stock: ${product.stock} · ${product.status === "active" ? "Publicado" : "Oculto"}`;
       info.append(name, meta);
       const actions = document.createElement("div");
       actions.className = "admin-product-actions";
@@ -1033,13 +1047,14 @@
     return window.XLSX;
   }
 
-  const IMPORT_COLUMNS = ["slug", "title", "brand", "category", "normal_price", "discount_price", "stock", "status", "badge", "subtitle", "description", "image", "images_json", "features_json"];
+  const IMPORT_COLUMNS = ["slug", "title", "brand", "parent_category", "category", "normal_price", "discount_price", "stock", "status", "badge", "subtitle", "description", "image", "images_json", "features_json"];
 
   async function buildExportData() {
     const rows = products.map(product => ({
       slug: product.slug,
       title: product.title,
       brand: product.brand,
+      parent_category: product.parent_category || "General",
       category: product.category,
       normal_price: product.normal_price ?? product.price,
       discount_price: product.discount_price ?? "",
@@ -1092,7 +1107,8 @@
         ["slug", "Identificador numérico único. Dejalo vacío para generar uno automáticamente."],
         ["title", "Nombre del producto (obligatorio)."],
         ["brand", "Marca. Si no existe, se crea automáticamente."],
-        ["category", "Categoría. Si no existe, se crea automáticamente."],
+        ["parent_category", "Categoría principal. Si no existe, se crea automáticamente; por defecto General."],
+        ["category", "Subcategoría perteneciente a la categoría principal."],
         ["normal_price", "Precio normal en colones (obligatorio)."],
         ["discount_price", "Precio rebajado; dejar vacío si no hay descuento."],
         ["stock", "Existencias del producto. Debe ser un entero igual o mayor que cero."],
@@ -1138,14 +1154,15 @@
   function mapImportRow(source) {
     const title = String(getCell(source, ["title", "nombre", "producto", "nombre producto"])).trim();
     const brand = String(getCell(source, ["brand", "marca"])).trim();
-    const category = String(getCell(source, ["category", "categoria", "categoría"])).trim();
+    const parentCategory = String(getCell(source, ["parent_category", "categoria principal", "categoría principal"])).trim() || "General";
+    const category = String(getCell(source, ["category", "subcategory", "subcategoria", "subcategoría", "categoria", "categoría"])).trim();
     const slug = String(getCell(source, ["slug", "identificador", "codigo", "código"])).trim();
     const normalRaw = getCell(source, ["normal_price", "precio normal", "precio", "price"]);
     const discountRaw = getCell(source, ["discount_price", "precio descuento", "precio rebajado"]);
     const images = parseImagesCell(getCell(source, ["images_json", "imagenes_json", "galeria_json"]), []);
     const image = String(getCell(source, ["image", "imagen", "portada"])).trim() || images[0] || "";
     return {
-      slug, title, brand, category, normal_price: normalRaw === "" ? NaN : Number(normalRaw),
+      slug, title, brand, parent_category: parentCategory, category, normal_price: normalRaw === "" ? NaN : Number(normalRaw),
       discount_price: discountRaw === "" || discountRaw === null ? null : Number(discountRaw),
       stock: Number(getCell(source, ["stock", "inventario", "existencias"]) || 0),
       status: normalizeName(getCell(source, ["status", "estado"])) === "inactivo" || normalizeName(getCell(source, ["status", "estado"])) === "oculto" ? "inactive" : "active",
@@ -1177,7 +1194,7 @@
         const rowNumber = index + 2;
         try {
           const item = mapImportRow(rows[index]);
-          if (!item.title || !item.brand || !item.category) throw new Error("Completá nombre, marca y categoría.");
+          if (!item.title || !item.brand || !item.parent_category || !item.category) throw new Error("Completá nombre, marca, categoría principal y subcategoría.");
           if (!Number.isFinite(item.normal_price) || item.normal_price < 0) throw new Error("Precio normal no válido.");
           if (item.discount_price !== null && (!Number.isFinite(item.discount_price) || item.discount_price < 0 || item.discount_price >= item.normal_price)) throw new Error("Precio con descuento no válido.");
           if (!Number.isInteger(item.stock) || item.stock < 0) throw new Error("Stock debe ser un entero igual o mayor que cero.");
@@ -1187,10 +1204,11 @@
           slugsInFile.add(item.slug);
           const existing = products.find(product => product.slug === item.slug);
           if (existing && !updateExisting) { skipped += 1; continue; }
+          const parentOption = await getOrCreateOption("parentCategory", item.parent_category);
           await getOrCreateOption("brand", item.brand);
-          await getOrCreateOption("category", item.category);
+          await getOrCreateOption("category", item.category, parentOption.id);
           const productPayload = {
-            slug: item.slug, title: item.title, brand: item.brand, category: item.category,
+            slug: item.slug, title: item.title, brand: item.brand, parent_category: parentOption.name, category: item.category,
             normal_price: item.normal_price, discount_price: item.discount_price,
             price: item.discount_price === null ? item.normal_price : item.discount_price,
             stock: item.stock, status: item.status, badge: item.badge, subtitle: item.subtitle,
@@ -1221,7 +1239,7 @@
 
   async function loadProducts() {
     const { data, error } = await db.from("products")
-      .select("id,slug,title,brand,category,price,normal_price,discount_price,discount_percentage,stock,status,badge,subtitle,description,image,images,gallery_base,whatsapp_text,features")
+      .select("id,slug,title,brand,parent_category,parent_category_id,category,category_id,brand_id,price,normal_price,discount_price,discount_percentage,stock,status,badge,subtitle,description,image,images,gallery_base,whatsapp_text,features,created_at")
       .order("title", { ascending: true });
     if (error) throw error;
     products = data || [];
@@ -1508,14 +1526,39 @@
   $("importProductsBtn").addEventListener("click", () => { void importCatalog(); });
 
   $("brand").addEventListener("change", () => { void handleAddOption("brand"); });
-  $("category").addEventListener("change", () => {
-    void handleAddOption("category");
+  $("parentCategory").addEventListener("change", async () => {
+    if ($( "parentCategory").value === ADD_NEW) { await handleAddOption("parentCategory"); return; }
+    $("categorySearch").value = "";
+    $("category").value = "";
+    populateSelect("category", false);
     updateAutoFields();
   });
+  $("category").addEventListener("change", () => { void handleAddOption("category"); updateAutoFields(); });
   $("brandSearch").addEventListener("input", () => populateSelect("brand", true));
+  $("parentCategorySearch").addEventListener("input", () => populateSelect("parentCategory", true));
   $("categorySearch").addEventListener("input", () => populateSelect("category", true));
   $("brandManagementSearch").addEventListener("input", () => renderCatalogOptionList("brand"));
+  $("parentCategoryManagementSearch").addEventListener("input", () => renderCatalogOptionList("parentCategory"));
   $("categoryManagementSearch").addEventListener("input", () => renderCatalogOptionList("category"));
+  $("createParentCategoryForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const input = $("newParentCategoryName");
+    try { const option = await createCatalogOption("parentCategory", input.value); input.value = ""; form.parentCategory.value = option.name; populateSelect("category", false); }
+    catch (error) { status("catalogOptionsStatus", error.message || "No se pudo crear la categoría principal.", "error"); }
+  });
+  $("createSubcategoryForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const parentId = $("newSubcategoryParent").value;
+    const input = $("newSubcategoryName");
+    try { if (!parentId) throw new Error("Seleccioná una categoría principal."); const option = await createCatalogOption("category", input.value, parentId); input.value = ""; }
+    catch (error) { status("catalogOptionsStatus", error.message || "No se pudo crear la subcategoría.", "error"); }
+  });
+  $("createBrandForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const input = $("newBrandName");
+    try { await createCatalogOption("brand", input.value); input.value = ""; }
+    catch (error) { status("catalogOptionsStatus", error.message || "No se pudo crear la marca.", "error"); }
+  });
   form.slug.addEventListener("input", updateAutoFields);
   [form.normalPrice, form.discountPrice].forEach(input => input.addEventListener("input", calculateDiscount));
 

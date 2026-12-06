@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261206-home-refresh">
+  <link rel="stylesheet" href="css/styles.css?v=20261206-taxonomy-v3">
 </head>
 <body data-page="category">
   <div class="announcement">BYTECH COSTA RICA <span>·</span> Tecnología para tu día a día</div>
@@ -68,8 +68,24 @@
         <aside class="category-brand-sidebar" aria-label="Filtros de marca">
           <div class="category-sidebar-heading">
             <span class="category-sidebar-icon" aria-hidden="true">⌕</span>
-            <div><h3>Filtrar por marca</h3><p>Elegí una o varias marcas</p></div>
+            <div><h3>Filtrar productos</h3><p>Combiná los filtros que necesitás</p></div>
           </div>
+          <section class="category-promotion-filter" id="categoryPromotionSection" aria-label="Filtro de promociones" hidden>
+            <div class="category-promo-title">Ofertas</div>
+            <label class="category-promotion-option" for="promotionFilter">
+              <input id="promotionFilter" type="checkbox">
+              <span class="category-promotion-copy"><strong>Solo promociones</strong><small>Ver productos con descuento</small></span>
+              <span class="category-brand-count" id="promotionCount">0</span>
+            </label>
+          </section>
+          <section id="categorySubcategoryFilterSection" class="category-filter-group" aria-label="Filtrar por subcategoría">
+            <div class="category-filter-section-title">Subcategorías</div>
+            <div class="category-brand-filters" id="categorySubcategoryFilters">
+              <span class="category-filter-loading">Cargando subcategorías…</span>
+            </div>
+            <button class="category-filter-clear" id="clearSubcategoryFiltersBtn" type="button" disabled>Limpiar subcategorías</button>
+          </section>
+          <div class="category-filter-section-title">Marcas</div>
           <div class="category-brand-filters" id="categoryBrandFilters">
             <span class="category-filter-loading">Cargando marcas…</span>
           </div>
@@ -153,6 +169,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/store.js?v=20261206-home-refresh"></script>
+  <script src="js/store.js?v=20261206-taxonomy-v3"></script>
 </body>
 </html>
