@@ -2,14 +2,14 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#08111f">
   <link rel="icon" data-brand-favicon href="assets/favicon.svg">
   <title>Administración | Bytech Costa Rica</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261206-taxonomy-v3">
+  <link rel="stylesheet" href="css/styles.css?v=20261207-byte-responsive-v10">
 </head>
 <body class="admin-body">
   <main class="admin-shell">
@@ -62,7 +62,12 @@
         <div class="admin-top-actions"><span id="adminEmail" class="back-link"></span></div>
       </div>
       <div class="admin-layout">
-        <section class="admin-card">
+        <details class="admin-card admin-disclosure admin-product-editor-disclosure" id="productEditorDisclosure">
+          <summary class="admin-disclosure-summary">
+            <span class="admin-disclosure-title" id="productEditorSummaryTitle">Agregar o editar producto<small>Formulario de producto, precios, imágenes y características</small></span>
+            <span class="admin-disclosure-chevron" aria-hidden="true"></span>
+          </summary>
+          <div class="admin-disclosure-content admin-product-editor-content">
           <div class="admin-section-header"><h2 id="formTitle">Agregar producto</h2><span id="editingBadge" class="product-badge hidden">EDITANDO</span></div>
           <form id="productForm" class="admin-form">
             <div class="form-grid three">
@@ -104,9 +109,25 @@
             </div>
             <p id="formStatus" class="admin-status" role="status"></p>
           </form>
-        </section>
+          </div>
+        </details>
 
+          <details class="admin-card admin-disclosure" id="adminCatalogDisclosure">
+            <summary class="admin-disclosure-summary">
+              <span class="admin-disclosure-title">Inventario de productos<small>Buscar, filtrar, editar, duplicar o eliminar productos</small></span>
+              <span class="admin-disclosure-meta" id="productTotal">0 productos</span>
+              <span class="admin-disclosure-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="admin-disclosure-content">
+              <div class="admin-toolbar"><input id="adminSearch" type="search" placeholder="Buscar producto..." aria-label="Buscar producto"><select id="adminStatusFilter" aria-label="Filtrar estado"><option value="all">Todos</option><option value="active">Publicados</option><option value="inactive">Ocultos</option></select></div>
+              <div id="adminProductList" class="admin-product-list"><p class="admin-hint">Cargando productos...</p></div>
+            </div>
+          </details>
         <aside class="admin-panel">
+          <section class="admin-card homepage-editor-entry">
+            <div class="admin-section-header"><div><h2>Personalizar página principal</h2><p class="admin-hint">Elegí qué mostrar en la tienda, qué productos destacar y cómo presentar las marcas.</p></div></div>
+            <a class="admin-button primary homepage-editor-link" href="homepage-admin.html">Abrir editor de página principal <span aria-hidden="true">↗</span></a>
+          </section>
           <details class="admin-card admin-disclosure" id="catalogOptionsDisclosure">
             <summary class="admin-disclosure-summary">
               <span class="admin-disclosure-title">Marcas y categorías<small>Crear, renombrar, buscar o eliminar opciones</small></span>
@@ -145,17 +166,6 @@
                 </div>
               </div>
               <p id="catalogOptionsStatus" class="admin-status" role="status"></p>
-            </div>
-          </details>
-          <details class="admin-card admin-disclosure" id="adminCatalogDisclosure">
-            <summary class="admin-disclosure-summary">
-              <span class="admin-disclosure-title">Catálogo<small>Buscar, filtrar y administrar los productos existentes</small></span>
-              <span class="admin-disclosure-meta" id="productTotal">0 productos</span>
-              <span class="admin-disclosure-chevron" aria-hidden="true"></span>
-            </summary>
-            <div class="admin-disclosure-content">
-              <div class="admin-toolbar"><input id="adminSearch" type="search" placeholder="Buscar producto..." aria-label="Buscar producto"><select id="adminStatusFilter" aria-label="Filtrar estado"><option value="all">Todos</option><option value="active">Publicados</option><option value="inactive">Ocultos</option></select></div>
-              <div id="adminProductList" class="admin-product-list"><p class="admin-hint">Cargando productos...</p></div>
             </div>
           </details>
           <details class="admin-card admin-disclosure" id="importCatalogDisclosure">
@@ -207,7 +217,7 @@
               </form>
             </div>
           </details>
-          <section class="admin-card">
+          <section class="admin-card admin-info-card">
             <h2>Información importante</h2>
             <p class="admin-hint">Los productos activos se muestran automáticamente en la tienda. Los productos ocultos permanecen guardados en Supabase, pero no aparecen al público.</p>
             <p class="admin-hint">El stock se administra manualmente. Como el checkout se realiza por WhatsApp y no se registra una orden en la web, el inventario no se descuenta automáticamente.</p>
@@ -224,6 +234,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/branding.js"></script>
-  <script src="js/admin.js?v=20261206-taxonomy-v3"></script>
+  <script src="js/admin.js?v=20261207-byte-refine-v6"></script>
 </body>
 </html>
